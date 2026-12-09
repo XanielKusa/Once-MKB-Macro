@@ -1,0 +1,1170 @@
+<Window x:Class="GeminiKBMacro.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:models="clr-namespace:GeminiKBMacro.Models"
+        xmlns:vm="clr-namespace:GeminiKBMacro.ViewModels"
+        Title="Gemini MKB Macro"
+        Icon="pack://application:,,,/Assets/app.ico"
+        Width="860"
+        SizeToContent="Height"
+        ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource AppBgBrush}">
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="500"/>
+            <ColumnDefinition Width="14"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- LEFT COLUMN: Keyboard, Mouse, and Macro Controls -->
+        <StackPanel Grid.Row="0" Grid.Column="0">
+
+            <!-- 1. Status Header Card -->
+            <Border Style="{StaticResource CardStyle}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border CornerRadius="12" Padding="10,4" Margin="0,0,10,0">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="#252D3D"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding StatusKind}" Value="{x:Static vm:RuntimeStatusKind.Running}">
+                                                <Setter Property="Background" Value="#143D28"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding StatusKind}" Value="{x:Static vm:RuntimeStatusKind.WaitingForWindow}">
+                                                <Setter Property="Background" Value="#3D2C10"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding StatusKind}" Value="{x:Static vm:RuntimeStatusKind.Recording}">
+                                                <Setter Property="Background" Value="#4C151F"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="8" Height="8" Margin="0,0,7,0" VerticalAlignment="Center">
+                                        <Ellipse.Style>
+                                            <Style TargetType="Ellipse">
+                                                <Setter Property="Fill" Value="{StaticResource StoppedBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding StatusKind}" Value="{x:Static vm:RuntimeStatusKind.Running}">
+                                                        <Setter Property="Fill" Value="{StaticResource RunningBrush}"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding StatusKind}" Value="{x:Static vm:RuntimeStatusKind.WaitingForWindow}">
+                                                        <Setter Property="Fill" Value="{StaticResource WaitingBrush}"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding StatusKind}" Value="{x:Static vm:RuntimeStatusKind.Recording}">
+                                                        <Setter Property="Fill" Value="{StaticResource DangerBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Ellipse.Style>
+                                    </Ellipse>
+                                    <TextBlock Text="{Binding StatusLabel}" FontWeight="Bold" FontSize="12"/>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Text="{Binding ActivityCounterLabel}"
+                                       Foreground="{StaticResource SecondaryTextBrush}"
+                                       FontSize="12"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+
+                        <TextBlock Text="{Binding StatusSubtext}"
+                                   Foreground="{StaticResource SecondaryTextBrush}"
+                                   FontSize="12"
+                                   Margin="0,6,12,0"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+
+                    <Button Grid.Column="1"
+                            Command="{Binding ToggleStartStopCommand}"
+                            Content="{Binding ToggleButtonText}"
+                            Focusable="False"
+                            MinWidth="126"
+                            Height="38"
+                            Cursor="Hand"
+                            FontWeight="Bold"
+                            Foreground="White">
+                        <Button.Style>
+                            <Style TargetType="Button">
+                                <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="14,6">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Opacity" Value="0.9"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource DangerBrush}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsRecording}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource DangerBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                </Grid>
+            </Border>
+
+            <!-- Validation Banner -->
+            <Border Visibility="{Binding HasValidationMessage, Converter={StaticResource BoolToVis}}"
+                    Background="#3B1A20"
+                    BorderBrush="#EF4444"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="10,8"
+                    Margin="0,0,0,10">
+                <TextBlock Text="{Binding ValidationMessage}"
+                           Foreground="#FCA5A5"
+                           FontSize="12"
+                           TextWrapping="Wrap"/>
+            </Border>
+
+            <!-- Mode Switcher Bar: Keyboard | Mouse | Macros -->
+            <Border Background="#161B26"
+                    BorderBrush="{StaticResource CardBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="4"
+                    Margin="0,0,0,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="4"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="4"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Button Grid.Column="0"
+                            Content="Keyboard"
+                            Command="{Binding SelectSpammerModeCommand}"
+                            Cursor="Hand"
+                            FontWeight="SemiBold">
+                        <Button.Style>
+                            <Style TargetType="Button">
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="10,7">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsSpammerMode}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+                                        <Setter Property="Foreground" Value="White"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+
+                    <Button Grid.Column="2"
+                            Content="Mouse"
+                            Command="{Binding SelectMouseModeCommand}"
+                            Cursor="Hand"
+                            FontWeight="SemiBold">
+                        <Button.Style>
+                            <Style TargetType="Button">
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="10,7">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsMouseMode}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+                                        <Setter Property="Foreground" Value="White"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+
+                    <Button Grid.Column="4"
+                            Content="Macros"
+                            Command="{Binding SelectMacroModeCommand}"
+                            Cursor="Hand"
+                            FontWeight="SemiBold">
+                        <Button.Style>
+                            <Style TargetType="Button">
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="10,7">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsMacroMode}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+                                        <Setter Property="Foreground" Value="White"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                </Grid>
+            </Border>
+
+            <!-- KEYBOARD SPAMMER SECTION -->
+            <StackPanel Visibility="{Binding IsSpammerMode, Converter={StaticResource BoolToVis}}">
+                <!-- Target Key Card -->
+                <Border Style="{StaticResource CardStyle}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="KEY TO SPAM" FontSize="11" FontWeight="Bold"
+                                       Foreground="{StaticResource SecondaryTextBrush}"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0" VerticalAlignment="Center">
+                                <Border Style="{StaticResource KeycapBadgeStyle}">
+                                    <TextBlock Text="{Binding TargetKeyDisplay}"
+                                               FontSize="15"
+                                               FontWeight="Bold"
+                                               HorizontalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Text="{Binding TargetKeyScanCode}"
+                                           Foreground="{StaticResource SecondaryTextBrush}"
+                                           FontSize="12"
+                                           VerticalAlignment="Center"
+                                           Margin="10,0,0,0"/>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="Cancel"
+                                    Command="{Binding CancelCaptureCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Visibility="{Binding IsCapturingTargetKey, Converter={StaticResource BoolToVis}}"
+                                    Margin="0,0,8,0"/>
+                            <Button Content="{Binding SetTargetKeyButtonText}"
+                                    Command="{Binding StartCaptureTargetKeyCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    MinWidth="112"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Interval & Random Offset Card -->
+                <Border Style="{StaticResource CardStyle}">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <TextBlock Text="INTERVAL" FontSize="11" FontWeight="Bold"
+                                       Foreground="{StaticResource SecondaryTextBrush}"/>
+                            <TextBlock Text="{Binding EffectiveIntervalSummary}"
+                                       HorizontalAlignment="Right"
+                                       FontSize="11"
+                                       FontWeight="SemiBold">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="#60A5FA"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsClampedToMinimum}" Value="True">
+                                                <Setter Property="Foreground" Value="{StaticResource WaitingBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </DockPanel>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Minutes" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                <TextBox Text="{Binding MinutesText, UpdateSourceTrigger=PropertyChanged}"
+                                         PreviewTextInput="NumericOnly_PreviewTextInput"
+                                         MaxLength="4"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Seconds" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                <TextBox Text="{Binding SecondsText, UpdateSourceTrigger=PropertyChanged}"
+                                         PreviewTextInput="NumericOnly_PreviewTextInput"
+                                         MaxLength="5"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="Milliseconds (min 20)" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                <TextBox Text="{Binding MillisecondsText, UpdateSourceTrigger=PropertyChanged}"
+                                         PreviewTextInput="NumericOnly_PreviewTextInput"
+                                         MaxLength="7"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <Separator Background="#283042" Margin="0,12,0,10"/>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <CheckBox IsChecked="{Binding RandomOffsetEnabled}"
+                                          Content="Random offset (± ms)"
+                                          VerticalAlignment="Center"/>
+                                <TextBox Text="{Binding RandomOffsetMsText, UpdateSourceTrigger=PropertyChanged}"
+                                         IsEnabled="{Binding RandomOffsetEnabled}"
+                                         PreviewTextInput="NumericOnly_PreviewTextInput"
+                                         Width="68"
+                                         Margin="10,0,0,0"
+                                         MaxLength="6"/>
+                            </StackPanel>
+
+                            <TextBlock Grid.Column="1"
+                                       VerticalAlignment="Center"
+                                       FontSize="12"
+                                       Foreground="{StaticResource SecondaryTextBrush}">
+                                <Run Text="Range: "/>
+                                <Run Text="{Binding EffectiveRangeSummary, Mode=OneWay}" Foreground="{StaticResource PrimaryTextBrush}" FontWeight="SemiBold"/>
+                            </TextBlock>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- MOUSE AUTO CLICKER SECTION (Separate from Keyboard) -->
+            <StackPanel Visibility="{Binding IsMouseMode, Converter={StaticResource BoolToVis}}">
+                <!-- Mouse Button, Click Type & Position Card -->
+                <Border Style="{StaticResource CardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="MOUSE CLICK" FontSize="11" FontWeight="Bold"
+                                   Foreground="{StaticResource SecondaryTextBrush}"
+                                   Margin="0,0,0,8"/>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="14"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <ComboBox Grid.Column="0"
+                                      ItemsSource="{Binding AvailableMouseButtons}"
+                                      SelectedItem="{Binding SelectedMouseButtonOption}"
+                                      DisplayMemberPath="DisplayName"
+                                      Height="32"/>
+
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <RadioButton GroupName="MouseClickType"
+                                             Content="Single"
+                                             IsChecked="{Binding IsMouseSingleClick}"
+                                             Margin="0,0,14,0"/>
+                                <RadioButton GroupName="MouseClickType"
+                                             Content="Double"
+                                             IsChecked="{Binding IsMouseDoubleClick}"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <Separator Background="#283042" Margin="0,2,0,10"/>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <CheckBox IsChecked="{Binding MouseUseFixedPosition}"
+                                          Content="Fixed position"
+                                          VerticalAlignment="Center"/>
+                                <TextBlock Text="X" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}"
+                                           VerticalAlignment="Center" Margin="12,0,4,0"/>
+                                <TextBox Text="{Binding MouseFixedXText, UpdateSourceTrigger=PropertyChanged}"
+                                         IsEnabled="{Binding MouseUseFixedPosition}"
+                                         PreviewTextInput="SignedNumericOnly_PreviewTextInput"
+                                         Width="54"
+                                         MaxLength="6"/>
+                                <TextBlock Text="Y" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}"
+                                           VerticalAlignment="Center" Margin="8,0,4,0"/>
+                                <TextBox Text="{Binding MouseFixedYText, UpdateSourceTrigger=PropertyChanged}"
+                                         IsEnabled="{Binding MouseUseFixedPosition}"
+                                         PreviewTextInput="SignedNumericOnly_PreviewTextInput"
+                                         Width="54"
+                                         MaxLength="6"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Button Content="Cancel"
+                                        Command="{Binding CancelMousePositionPickCommand}"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Visibility="{Binding IsPickingMousePosition, Converter={StaticResource BoolToVis}}"
+                                        Margin="0,0,6,0"/>
+                                <Button Content="{Binding PickMousePositionButtonText}"
+                                        Command="{Binding PickMousePositionCommand}"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        MinWidth="104"
+                                        ToolTip="Click anywhere on your screen to capture X, Y coordinates"/>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Mouse Interval & Random Offset Card -->
+                <Border Style="{StaticResource CardStyle}">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <TextBlock Text="MOUSE INTERVAL" FontSize="11" FontWeight="Bold"
+                                       Foreground="{StaticResource SecondaryTextBrush}"/>
+                            <TextBlock Text="{Binding MouseEffectiveIntervalSummary}"
+                                       HorizontalAlignment="Right"
+                                       FontSize="11"
+                                       FontWeight="SemiBold">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="#60A5FA"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsMouseClampedToMinimum}" Value="True">
+                                                <Setter Property="Foreground" Value="{StaticResource WaitingBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </DockPanel>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Minutes" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                <TextBox Text="{Binding MouseMinutesText, UpdateSourceTrigger=PropertyChanged}"
+                                         PreviewTextInput="NumericOnly_PreviewTextInput"
+                                         MaxLength="4"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Seconds" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                <TextBox Text="{Binding MouseSecondsText, UpdateSourceTrigger=PropertyChanged}"
+                                         PreviewTextInput="NumericOnly_PreviewTextInput"
+                                         MaxLength="5"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="Milliseconds (min 20)" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                <TextBox Text="{Binding MouseMillisecondsText, UpdateSourceTrigger=PropertyChanged}"
+                                         PreviewTextInput="NumericOnly_PreviewTextInput"
+                                         MaxLength="7"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <Separator Background="#283042" Margin="0,12,0,10"/>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <CheckBox IsChecked="{Binding MouseRandomOffsetEnabled}"
+                                          Content="Random offset (± ms)"
+                                          VerticalAlignment="Center"/>
+                                <TextBox Text="{Binding MouseRandomOffsetMsText, UpdateSourceTrigger=PropertyChanged}"
+                                         IsEnabled="{Binding MouseRandomOffsetEnabled}"
+                                         PreviewTextInput="NumericOnly_PreviewTextInput"
+                                         Width="68"
+                                         Margin="10,0,0,0"
+                                         MaxLength="6"/>
+                            </StackPanel>
+
+                            <TextBlock Grid.Column="1"
+                                       VerticalAlignment="Center"
+                                       FontSize="12"
+                                       Foreground="{StaticResource SecondaryTextBrush}">
+                                <Run Text="Range: "/>
+                                <Run Text="{Binding MouseEffectiveRangeSummary, Mode=OneWay}" Foreground="{StaticResource PrimaryTextBrush}" FontWeight="SemiBold"/>
+                            </TextBlock>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- MACRO MODE SECTION -->
+            <StackPanel Visibility="{Binding IsMacroMode, Converter={StaticResource BoolToVis}}">
+                <!-- Record & Save Draft Card -->
+                <Border Style="{StaticResource CardStyle}">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <TextBlock Text="RECORD MACRO" FontSize="11" FontWeight="Bold"
+                                       Foreground="{StaticResource SecondaryTextBrush}"
+                                       VerticalAlignment="Center"/>
+                            <CheckBox IsChecked="{Binding RecordMouseInMacros}"
+                                      Content="Include mouse clicks"
+                                      HorizontalAlignment="Right"
+                                      FontSize="11"/>
+                        </DockPanel>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Button Grid.Column="0"
+                                    Command="{Binding ToggleRecordCommand}"
+                                    Content="{Binding RecordButtonText}"
+                                    Focusable="False"
+                                    MinWidth="122"
+                                    Height="34"
+                                    Cursor="Hand"
+                                    FontWeight="Bold"
+                                    Foreground="White">
+                                <Button.Style>
+                                    <Style TargetType="Button">
+                                        <Setter Property="Background" Value="#DC2626"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="12,5">
+                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Bd" Property="Opacity" Value="0.9"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsRecording}" Value="True">
+                                                <Setter Property="Background" Value="#991B1B"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+
+                            <TextBlock Grid.Column="2"
+                                       Text="{Binding RecordingStatusText}"
+                                       FontSize="12"
+                                       Foreground="{StaticResource SecondaryTextBrush}"
+                                       VerticalAlignment="Center"
+                                       TextWrapping="Wrap"/>
+                        </Grid>
+
+                        <!-- Save Recorded Draft Row -->
+                        <Grid Margin="0,10,0,0"
+                              Visibility="{Binding HasRecordedDraft, Converter={StaticResource BoolToVis}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="6"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <TextBox Grid.Column="0"
+                                     Text="{Binding NewMacroName, UpdateSourceTrigger=PropertyChanged}"
+                                     MaxLength="40"/>
+                            <Button Grid.Column="2"
+                                    Content="Save Macro"
+                                    Command="{Binding SaveRecordedMacroCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"/>
+                            <Button Grid.Column="4"
+                                    Content="Discard"
+                                    Command="{Binding DiscardRecordedDraftCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Playback Options & Saved Macros Card -->
+                <Border Style="{StaticResource CardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="PLAYBACK MODE" FontSize="11" FontWeight="Bold"
+                                   Foreground="{StaticResource SecondaryTextBrush}"
+                                   Margin="0,0,0,8"/>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <RadioButton GroupName="PlaybackMode"
+                                         Content="Once"
+                                         IsChecked="{Binding IsPlaybackOnce}"
+                                         Margin="0,0,16,0"/>
+                            <RadioButton GroupName="PlaybackMode"
+                                         Content="Repeat"
+                                         IsChecked="{Binding IsPlaybackRepeatCount}"
+                                         Margin="0,0,6,0"/>
+                            <TextBox Text="{Binding MacroRepeatCountText, UpdateSourceTrigger=PropertyChanged}"
+                                     IsEnabled="{Binding IsPlaybackRepeatCount}"
+                                     PreviewTextInput="NumericOnly_PreviewTextInput"
+                                     Width="48"
+                                     Margin="0,0,6,0"
+                                     MaxLength="4"/>
+                            <TextBlock Text="times"
+                                       VerticalAlignment="Center"
+                                       Foreground="{StaticResource SecondaryTextBrush}"
+                                       Margin="0,0,16,0"/>
+                            <RadioButton GroupName="PlaybackMode"
+                                         Content="Loop until stopped"
+                                         IsChecked="{Binding IsPlaybackLoop}"/>
+                        </StackPanel>
+
+                        <CheckBox IsChecked="{Binding ReplayMouseAtRecordedPosition}"
+                                  Content="Move cursor to recorded mouse click coordinates"
+                                  FontSize="12"
+                                  Margin="0,0,0,10"/>
+
+                        <Separator Background="#283042" Margin="0,0,0,10"/>
+
+                        <DockPanel Margin="0,0,0,8">
+                            <TextBlock Text="SAVED MACROS" FontSize="11" FontWeight="Bold"
+                                       Foreground="{StaticResource SecondaryTextBrush}"/>
+                            <TextBlock Text="{Binding SavedMacrosCountLabel}"
+                                       HorizontalAlignment="Right"
+                                       FontSize="11"
+                                       Foreground="{StaticResource SecondaryTextBrush}"/>
+                        </DockPanel>
+
+                        <Border Visibility="{Binding IsSavedMacrosEmpty, Converter={StaticResource BoolToVis}}"
+                                Background="#141822"
+                                BorderBrush="#252D3E"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="10"
+                                Margin="0,0,0,8">
+                            <TextBlock Text="No saved macros yet. Click Record Macro above to capture inputs and timing."
+                                       FontSize="11"
+                                       Foreground="{StaticResource SecondaryTextBrush}"
+                                       TextWrapping="Wrap"/>
+                        </Border>
+
+                        <ListBox ItemsSource="{Binding SavedMacros}"
+                                 SelectedItem="{Binding SelectedMacro}"
+                                 Visibility="{Binding HasSavedMacros, Converter={StaticResource BoolToVis}}"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 MaxHeight="110"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 Margin="0,0,0,8">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                    <Setter Property="Padding" Value="0"/>
+                                    <Setter Property="Margin" Value="0,0,0,4"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="Bd"
+                                                        Background="#151923"
+                                                        BorderBrush="#273044"
+                                                        BorderThickness="1"
+                                                        CornerRadius="6"
+                                                        Padding="8,6">
+                                                    <ContentPresenter/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="#1E2535"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="#1E3A5F"/>
+                                                        <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="{x:Type models:MacroDefinition}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <TextBlock Grid.Column="0"
+                                                   Text="{Binding Name}"
+                                                   FontWeight="SemiBold"
+                                                   FontSize="12"
+                                                   VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis"/>
+
+                                        <TextBlock Grid.Column="1"
+                                                   Text="{Binding Summary}"
+                                                   FontSize="11"
+                                                   Foreground="{StaticResource SecondaryTextBrush}"
+                                                   VerticalAlignment="Center"/>
+
+                                        <Button Grid.Column="3"
+                                                Command="{Binding DataContext.DeleteMacroCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}"
+                                                Cursor="Hand"
+                                                Width="22"
+                                                Height="22"
+                                                ToolTip="Delete macro">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border x:Name="DelBd" Background="Transparent" CornerRadius="4">
+                                                        <TextBlock x:Name="DelTxt"
+                                                                   Text="×"
+                                                                   FontSize="14"
+                                                                   FontWeight="Bold"
+                                                                   Foreground="{StaticResource SecondaryTextBrush}"
+                                                                   HorizontalAlignment="Center"
+                                                                   VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="DelBd" Property="Background" Value="#3B1A20"/>
+                                                            <Setter TargetName="DelTxt" Property="Foreground" Value="#FCA5A5"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <!-- Selected Macro Rename & Favourite Bar -->
+                        <Grid IsEnabled="{Binding HasSelectedMacro}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="6"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <TextBox Grid.Column="0"
+                                     Text="{Binding RenameMacroName, UpdateSourceTrigger=PropertyChanged}"
+                                     MaxLength="40"/>
+                            <Button Grid.Column="2"
+                                    Content="Rename"
+                                    Command="{Binding RenameSelectedMacroCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"/>
+                            <Button Grid.Column="4"
+                                    Content="+ Favourite"
+                                    Command="{Binding SaveMacroFavouriteCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    ToolTip="Pin this macro + playback mode to Favourites"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- Global Hotkeys Card -->
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel>
+                    <TextBlock Text="GLOBAL HOTKEYS" FontSize="11" FontWeight="Bold"
+                               Foreground="{StaticResource SecondaryTextBrush}"
+                               Margin="0,0,0,8"/>
+
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Text="Start / Stop Trigger" VerticalAlignment="Center" FontSize="13"/>
+                        <Border Grid.Column="1" Style="{StaticResource KeycapBadgeStyle}" Margin="0,0,10,0">
+                            <TextBlock Text="{Binding TriggerHotkeyDisplay}" FontWeight="Bold" HorizontalAlignment="Center"/>
+                        </Border>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal">
+                            <Button Content="Cancel"
+                                    Command="{Binding CancelCaptureCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Visibility="{Binding IsCapturingTrigger, Converter={StaticResource BoolToVis}}"
+                                    Margin="0,0,6,0"/>
+                            <Button Content="{Binding RebindTriggerButtonText}"
+                                    Command="{Binding StartCaptureTriggerCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    MinWidth="105"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Text="Emergency Stop" VerticalAlignment="Center" FontSize="13"/>
+                        <Border Grid.Column="1" Style="{StaticResource KeycapBadgeStyle}" Margin="0,0,10,0">
+                            <TextBlock Text="{Binding EmergencyStopHotkeyDisplay}" FontWeight="Bold" HorizontalAlignment="Center"/>
+                        </Border>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal">
+                            <Button Content="Cancel"
+                                    Command="{Binding CancelCaptureCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Visibility="{Binding IsCapturingEmergencyStop, Converter={StaticResource BoolToVis}}"
+                                    Margin="0,0,6,0"/>
+                            <Button Content="{Binding RebindEmergencyButtonText}"
+                                    Command="{Binding StartCaptureEmergencyStopCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    MinWidth="105"/>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Focus & Options Card -->
+            <Border Style="{StaticResource CardStyle}" Margin="0">
+                <StackPanel>
+                    <TextBlock Text="BEHAVIOUR &amp; OPTIONS" FontSize="11" FontWeight="Bold"
+                               Foreground="{StaticResource SecondaryTextBrush}"
+                               Margin="0,0,0,8"/>
+
+                    <CheckBox IsChecked="{Binding OnlyWhenWindowFocused}"
+                              Content="Only send when the selected window is focused"
+                              Margin="0,0,0,8"/>
+
+                    <Grid Margin="22,0,0,10" IsEnabled="{Binding OnlyWhenWindowFocused}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <ComboBox ItemsSource="{Binding OpenWindows}"
+                                  SelectedItem="{Binding SelectedWindow}"
+                                  DisplayMemberPath="DisplayLabel"
+                                  Height="30"
+                                  Margin="0,0,8,0"/>
+
+                        <Button Grid.Column="1"
+                                Content="Refresh"
+                                Command="{Binding RefreshWindowsCommand}"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Height="30"
+                                Padding="10,4"/>
+                    </Grid>
+
+                    <CheckBox IsChecked="{Binding SoundOnToggle}"
+                              Content="Play subtle sound cue on start / stop"
+                              Margin="0,0,0,6"/>
+
+                    <CheckBox IsChecked="{Binding MinimizeToTray}"
+                              Content="Minimize to system tray"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <!-- RIGHT COLUMN: Favourites Panel -->
+        <Border Grid.Row="0" Grid.Column="2" Style="{StaticResource CardStyle}" Margin="0">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <TextBlock Text="FAVOURITES"
+                               FontSize="11"
+                               FontWeight="Bold"
+                               Foreground="{StaticResource SecondaryTextBrush}"
+                               VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding FavouritesCountLabel}"
+                               HorizontalAlignment="Right"
+                               FontSize="11"
+                               Foreground="{StaticResource SecondaryTextBrush}"
+                               VerticalAlignment="Center"/>
+                </DockPanel>
+
+                <!-- Quick Save Bar -->
+                <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                    <Grid Margin="0,0,0,8">
+                        <TextBox x:Name="FavouriteNameBox"
+                                 Text="{Binding NewFavouriteName, UpdateSourceTrigger=PropertyChanged}"
+                                 MaxLength="40"/>
+                        <TextBlock Text="Name (optional)..."
+                                   Foreground="#64748B"
+                                   FontSize="12"
+                                   IsHitTestVisible="False"
+                                   VerticalAlignment="Center"
+                                   Margin="10,0,0,0">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Text, ElementName=FavouriteNameBox}" Value="">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+
+                    <Grid Visibility="{Binding IsSpammerMode, Converter={StaticResource BoolToVis}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Button Grid.Column="0"
+                                Content="+ Save Key"
+                                Command="{Binding SaveKeyFavouriteCommand}"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                ToolTip="Save only the current target key for one-click loading"/>
+
+                        <Button Grid.Column="2"
+                                Content="+ Save Preset"
+                                Command="{Binding SavePresetFavouriteCommand}"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                ToolTip="Save key, interval, random offset, and window filter as a full preset"/>
+                    </Grid>
+
+                    <Button Content="+ Save Mouse Preset"
+                            Command="{Binding SaveMousePresetFavouriteCommand}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Visibility="{Binding IsMouseMode, Converter={StaticResource BoolToVis}}"
+                            ToolTip="Save mouse button, click type, position, interval, and offset as a preset"/>
+
+                    <Button Content="+ Save Selected Macro to Favourites"
+                            Command="{Binding SaveMacroFavouriteCommand}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Visibility="{Binding IsMacroMode, Converter={StaticResource BoolToVis}}"
+                            IsEnabled="{Binding HasSelectedMacro}"
+                            ToolTip="Save the selected macro and its playback mode for one-click loading"/>
+                </StackPanel>
+
+                <!-- Empty State -->
+                <Border DockPanel.Dock="Top"
+                        Visibility="{Binding IsFavouritesEmpty, Converter={StaticResource BoolToVis}}"
+                        Background="#141822"
+                        BorderBrush="#252D3E"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="14">
+                    <StackPanel>
+                        <TextBlock Text="No favourites saved yet"
+                                   FontWeight="SemiBold"
+                                   FontSize="12"
+                                   Margin="0,0,0,4"/>
+                        <TextBlock Text="Save keys, keyboard/mouse presets, or macros above to load them in one click."
+                                   Foreground="{StaticResource SecondaryTextBrush}"
+                                   FontSize="11"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Saved Favourites List -->
+                <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="470">
+                    <ItemsControl ItemsSource="{Binding Favourites}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type models:FavouriteItem}">
+                                <Grid Margin="0,0,0,7">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="6"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <Button Grid.Column="0"
+                                            Command="{Binding DataContext.LoadFavouriteCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}"
+                                            Cursor="Hand"
+                                            ToolTip="Click to load this favourite">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="CardBd"
+                                                        Background="#202736"
+                                                        BorderBrush="#2E374C"
+                                                        BorderThickness="1"
+                                                        CornerRadius="8"
+                                                        Padding="10,8">
+                                                    <Grid>
+                                                        <Grid.RowDefinitions>
+                                                            <RowDefinition Height="Auto"/>
+                                                            <RowDefinition Height="Auto"/>
+                                                        </Grid.RowDefinitions>
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <Border CornerRadius="4" Padding="6,2" Margin="0,0,8,0" VerticalAlignment="Center">
+                                                                <Border.Style>
+                                                                    <Style TargetType="Border">
+                                                                        <Setter Property="Background" Value="#1E3A8A"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static models:FavouriteKind.SpamPreset}">
+                                                                                <Setter Property="Background" Value="#115E59"/>
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static models:FavouriteKind.MousePreset}">
+                                                                                <Setter Property="Background" Value="#B45309"/>
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static models:FavouriteKind.Macro}">
+                                                                                <Setter Property="Background" Value="#6D28D9"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Border.Style>
+                                                                <TextBlock Text="{Binding KindBadge}" FontSize="9" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                                            </Border>
+                                                            <TextBlock Text="{Binding Name}"
+                                                                       FontSize="12"
+                                                                       FontWeight="SemiBold"
+                                                                       TextTrimming="CharacterEllipsis"
+                                                                       MaxWidth="195"/>
+                                                        </StackPanel>
+                                                        <TextBlock Grid.Row="1"
+                                                                   Text="{Binding Summary}"
+                                                                   FontSize="11"
+                                                                   Foreground="{StaticResource SecondaryTextBrush}"
+                                                                   Margin="0,4,0,0"
+                                                                   TextTrimming="CharacterEllipsis"/>
+                                                    </Grid>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="CardBd" Property="Background" Value="#283144"/>
+                                                        <Setter TargetName="CardBd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+
+                                    <Button Grid.Column="2"
+                                            Command="{Binding DataContext.DeleteFavouriteCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}"
+                                            Content="×"
+                                            Width="28"
+                                            Cursor="Hand"
+                                            ToolTip="Delete favourite">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="DelBd"
+                                                        Background="#202736"
+                                                        BorderBrush="#2E374C"
+                                                        BorderThickness="1"
+                                                        CornerRadius="8">
+                                                    <TextBlock x:Name="DelTxt"
+                                                               Text="×"
+                                                               FontSize="15"
+                                                               FontWeight="Bold"
+                                                               Foreground="{StaticResource SecondaryTextBrush}"
+                                                               HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="DelBd" Property="Background" Value="#3B1A20"/>
+                                                        <Setter TargetName="DelBd" Property="BorderBrush" Value="{StaticResource DangerBrush}"/>
+                                                        <Setter TargetName="DelTxt" Property="Foreground" Value="#FCA5A5"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <!-- FOOTER ROW -->
+        <Grid Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Margin="2,10,2,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <TextBlock Text="{Binding FooterHintText}"
+                       FontSize="11"
+                       Foreground="{StaticResource SecondaryTextBrush}"
+                       VerticalAlignment="Center"/>
+
+            <Button Grid.Column="1"
+                    Content="Open Settings Folder"
+                    Command="{Binding OpenSettingsFolderCommand}"
+                    Cursor="Hand"
+                    Margin="0,0,10,0"
+                    ToolTip="{Binding SettingsFilePath}">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="#1E2534"
+                                BorderBrush="#313B52"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="8,3">
+                            <TextBlock Text="{TemplateBinding Content}"
+                                       FontSize="11"
+                                       Foreground="#93C5FD"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#273044"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+
+            <Border Grid.Column="2"
+                    Background="#1E2534"
+                    BorderBrush="#313B52"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Padding="8,3"
+                    ToolTip="If your MMO runs as Administrator, Windows blocks standard-privilege apps from sending input to it (UIPI). Right-click Gemini MKB Macro.exe and choose 'Run as administrator'.">
+                <TextBlock FontSize="11">
+                    <Run Text="Mode: " Foreground="{StaticResource SecondaryTextBrush}"/>
+                    <Run Text="{Binding PrivilegeLabel, Mode=OneWay}" FontWeight="SemiBold"/>
+                </TextBlock>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>
