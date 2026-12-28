@@ -145,6 +145,7 @@ public sealed class MouseSpamEngineService : IMouseSpamEngineService
     {
         var rng = new Random();
         var timerPeriodActive = false;
+        MouseButtonKind? heldButton = null;
 
         try
         {
@@ -162,11 +163,44 @@ public sealed class MouseSpamEngineService : IMouseSpamEngineService
                 {
                     SetPausedForFocus(true);
                     _inputSender.ReleaseAllHeldKeys();
+                    heldButton = null;
                     WaitWithCancellation(40, token);
                     continue;
                 }
 
                 SetPausedForFocus(false);
+
+                if (config.ClickType == MouseClickType.Hold)
+                {
+                    if (heldButton != config.Button)
+                    {
+                        if (heldButton.HasValue)
+                        {
+                            _inputSender.ReleaseAllHeldKeys();
+                            heldButton = null;
+                        }
+
+                        if (config.UseFixedPosition)
+                        {
+                            _inputSender.MoveCursor(config.FixedX, config.FixedY);
+                        }
+
+                        _inputSender.SendMouseDown(config.Button);
+                        heldButton = config.Button;
+
+                        var updatedHoldCount = Interlocked.Increment(ref _clickCount);
+                        ClickCountChanged?.Invoke(updatedHoldCount);
+                    }
+
+                    WaitWithCancellation(30, token);
+                    continue;
+                }
+
+                if (heldButton.HasValue)
+                {
+                    _inputSender.ReleaseAllHeldKeys();
+                    heldButton = null;
+                }
 
                 var nextIntervalMs = IntervalCalculator.CalculateNextIntervalMs(
                     config.BaseIntervalMs,

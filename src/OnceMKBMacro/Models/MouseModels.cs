@@ -12,7 +12,8 @@ public enum MouseButtonKind
 public enum MouseClickType
 {
     Single,
-    Double
+    Double,
+    Hold
 }
 
 public sealed record MouseButtonOption(MouseButtonKind Button, string DisplayName)

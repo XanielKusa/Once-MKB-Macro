@@ -22,6 +22,7 @@ public sealed class FavouriteItem : INotifyPropertyChanged
     private MacroPlaybackMode? _macroPlaybackMode;
     private int? _macroRepeatCount;
     private string? _macroSummary;
+    private bool _isSelected;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -47,6 +48,7 @@ public sealed class FavouriteItem : INotifyPropertyChanged
     public int Milliseconds { get; set; }
     public bool RandomOffsetEnabled { get; set; }
     public int RandomOffsetMs { get; set; }
+    public bool HoldKey { get; set; }
     public bool OnlyWhenWindowFocused { get; set; }
     public string? TargetWindowProcessName { get; set; }
 
@@ -95,10 +97,17 @@ public sealed class FavouriteItem : INotifyPropertyChanged
     }
 
     [JsonIgnore]
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set => SetField(ref _isSelected, value);
+    }
+
+    [JsonIgnore]
     public string KindBadge => Kind switch
     {
         FavouriteKind.KeyOnly => "KEY",
-        FavouriteKind.SpamPreset => "PRESET",
+        FavouriteKind.SpamPreset => "KEYBOARD",
         FavouriteKind.MousePreset => "MOUSE",
         FavouriteKind.Macro => "MACRO",
         _ => "ITEM"
@@ -124,13 +133,19 @@ public sealed class FavouriteItem : INotifyPropertyChanged
 
     private string BuildPresetSummary(string keyName)
     {
+        var focusText = OnlyWhenWindowFocused && !string.IsNullOrWhiteSpace(TargetWindowProcessName)
+            ? $" • {TargetWindowProcessName}"
+            : string.Empty;
+
+        if (HoldKey)
+        {
+            return $"{keyName} • Hold{focusText}";
+        }
+
         var effectiveMs = IntervalCalculator.CalculateEffectiveIntervalMs(Minutes, Seconds, Milliseconds);
         var duration = FormatCompactDuration(effectiveMs);
         var offsetText = RandomOffsetEnabled && RandomOffsetMs > 0
             ? $" ±{RandomOffsetMs} ms"
-            : string.Empty;
-        var focusText = OnlyWhenWindowFocused && !string.IsNullOrWhiteSpace(TargetWindowProcessName)
-            ? $" • {TargetWindowProcessName}"
             : string.Empty;
 
         return $"{keyName} • {duration}{offsetText}{focusText}";
@@ -139,13 +154,19 @@ public sealed class FavouriteItem : INotifyPropertyChanged
     private string BuildMousePresetSummary()
     {
         var buttonName = MouseButtonLabels.GetDisplayName(MouseButton ?? MouseButtonKind.Left);
+        var posText = UseFixedMousePosition ? $" @ ({FixedMouseX}, {FixedMouseY})" : string.Empty;
+
+        if (MouseClickType == Models.MouseClickType.Hold)
+        {
+            return $"{buttonName} (Hold){posText}";
+        }
+
         var clickSuffix = MouseClickType == Models.MouseClickType.Double ? " (Double)" : string.Empty;
         var effectiveMs = IntervalCalculator.CalculateEffectiveIntervalMs(Minutes, Seconds, Milliseconds);
         var duration = FormatCompactDuration(effectiveMs);
         var offsetText = RandomOffsetEnabled && RandomOffsetMs > 0
             ? $" ±{RandomOffsetMs} ms"
             : string.Empty;
-        var posText = UseFixedMousePosition ? $" @ ({FixedMouseX}, {FixedMouseY})" : string.Empty;
 
         return $"{buttonName}{clickSuffix} • {duration}{offsetText}{posText}";
     }

@@ -9,4 +9,5 @@ public sealed record SpamConfig(
     bool RandomOffsetEnabled,
     int RandomOffsetMs,
     bool OnlyWhenWindowFocused,
-    WindowInfo? TargetWindow);
+    WindowInfo? TargetWindow,
+    bool HoldKey = false);

@@ -5,25 +5,377 @@
         xmlns:vm="clr-namespace:OnceMKBMacro.ViewModels"
         Title="Once MKB Macro"
         Icon="pack://application:,,,/Assets/app.ico"
-        Width="860"
-        SizeToContent="Height"
-        ResizeMode="CanMinimize"
+        Width="920"
+        Height="780"
+        MinWidth="860"
+        MinHeight="640"
+        ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource AppBgBrush}">
 
-    <Grid Margin="16">
+    <Grid Margin="14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="500"/>
-            <ColumnDefinition Width="14"/>
-            <ColumnDefinition Width="*"/>
-        </Grid.ColumnDefinitions>
 
-        <!-- LEFT COLUMN: Keyboard, Mouse, and Macro Controls -->
-        <StackPanel Grid.Row="0" Grid.Column="0">
+        <!-- TOP SECTION BAR: General | Focused Apps -->
+        <Grid Grid.Row="0" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <Border Background="#161B26"
+                    BorderBrush="{StaticResource CardBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="4">
+                <StackPanel Orientation="Horizontal">
+                    <Button Content="General"
+                            Command="{Binding SelectGeneralSectionCommand}"
+                            Cursor="Hand"
+                            FontWeight="Bold"
+                            MinWidth="126"
+                            Margin="0,0,4,0">
+                        <Button.Style>
+                            <Style TargetType="Button">
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="14,7">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsGeneralSection}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+                                        <Setter Property="Foreground" Value="White"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+
+                    <Button Content="Focused Apps"
+                            Command="{Binding SelectFocusedAppsSectionCommand}"
+                            Cursor="Hand"
+                            FontWeight="Bold"
+                            MinWidth="136">
+                        <Button.Style>
+                            <Style TargetType="Button">
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="14,7">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsFocusedAppsSection}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+                                        <Setter Property="Foreground" Value="White"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                </StackPanel>
+            </Border>
+
+            <!-- Compact Live External App Pill even while in General -->
+            <Border Grid.Column="1"
+                    Visibility="{Binding HasDetectedApp, Converter={StaticResource BoolToVis}}"
+                    Background="#161B26"
+                    BorderBrush="#273044"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="10,4"
+                    Margin="12,0,12,0"
+                    VerticalAlignment="Center"
+                    HorizontalAlignment="Left">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Image Source="{Binding DetectedAppIcon}"
+                           Width="18"
+                           Height="18"
+                           Margin="0,0,8,0"
+                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <TextBlock FontSize="11" VerticalAlignment="Center">
+                        <Run Text="Detected: " Foreground="{StaticResource SecondaryTextBrush}"/>
+                        <Run Text="{Binding DetectedAppName, Mode=OneWay}" FontWeight="SemiBold"/>
+                    </TextBlock>
+                </StackPanel>
+            </Border>
+
+            <Button Grid.Column="2"
+                    Content="Import Share Code"
+                    Command="{Binding OpenImportCodeCommand}"
+                    Style="{StaticResource SecondaryButtonStyle}"
+                    ToolTip="Decode and import an offline OMKB1: preset sharing code"/>
+        </Grid>
+
+        <!-- FOCUSED APPS HEADER & PROFILE MANAGER CARD -->
+        <Border Grid.Row="1"
+                Style="{StaticResource CardStyle}"
+                Visibility="{Binding IsFocusedAppsSection, Converter={StaticResource BoolToVis}}">
+            <StackPanel>
+                <!-- Row A: Detected Foreground Platform & Running Apps Picker -->
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Width="40" Height="40" CornerRadius="8" Background="#121620" BorderBrush="#2E374C" BorderThickness="1">
+                        <Image Source="{Binding DetectedAppIcon}" Width="30" Height="30" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    </Border>
+
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="DETECTED PLATFORM" FontSize="10" FontWeight="Bold" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                            <Border Visibility="{Binding IsDetectedAppMultiGame, Converter={StaticResource BoolToVis}}"
+                                    Background="#1E3A8A"
+                                    CornerRadius="4"
+                                    Padding="6,1"
+                                    Margin="8,0,0,0">
+                                <TextBlock Text="MULTI-GAME HOST" FontSize="9" FontWeight="Bold" Foreground="#DBEAFE"/>
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Text="{Binding DetectedAppName}" FontSize="14" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding DetectedAppSubtitle}" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                        <ComboBox x:Name="RunningAppsCombo"
+                                  ItemsSource="{Binding RunningApps}"
+                                  DisplayMemberPath="DropdownLabel"
+                                  SelectionChanged="RunningAppsCombo_SelectionChanged"
+                                  Width="210"
+                                  Height="30"
+                                  Margin="0,0,6,0"
+                                  ToolTip="Manually switch to any open application window"/>
+                        <Button Content="Refresh"
+                                Command="{Binding RefreshDetectedAppCommand}"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Height="30"
+                                Padding="10,4"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Row B: Profile Selector & Actions -->
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <ComboBox Grid.Column="0"
+                              ItemsSource="{Binding AvailableProfiles}"
+                              SelectedItem="{Binding SelectedProfileItem}"
+                              Height="38">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type models:ProfileDisplayItem}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="10"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <Image Source="{Binding CompositeIcon}"
+                                           Width="24"
+                                           Height="24"
+                                           VerticalAlignment="Center"
+                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding DisplayName}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                            <Border Visibility="{Binding HasPlatformBadge, Converter={StaticResource BoolToVis}}"
+                                                    Background="#1E293B"
+                                                    CornerRadius="4"
+                                                    Padding="5,1"
+                                                    Margin="6,0,0,0">
+                                                <TextBlock Text="{Binding PlatformBadge}" FontSize="9" Foreground="#93C5FD"/>
+                                            </Border>
+                                            <Border Visibility="{Binding IsSessionOnly, Converter={StaticResource BoolToVis}}"
+                                                    Background="#78350F"
+                                                    CornerRadius="4"
+                                                    Padding="5,1"
+                                                    Margin="6,0,0,0">
+                                                <TextBlock Text="SESSION ONLY" FontSize="9" FontWeight="Bold" Foreground="#FEF3C7"/>
+                                            </Border>
+                                            <Border Visibility="{Binding IsSharedAcrossPlatforms, Converter={StaticResource BoolToVis}}"
+                                                    Background="#115E59"
+                                                    CornerRadius="4"
+                                                    Padding="5,1"
+                                                    Margin="6,0,0,0">
+                                                <TextBlock Text="SHARED" FontSize="9" FontWeight="Bold" Foreground="#CCFBF1"/>
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Subtitle}" FontSize="10" Foreground="{StaticResource SecondaryTextBrush}"/>
+                                    </StackPanel>
+
+                                    <TextBlock Grid.Column="3"
+                                               Text="{Binding TitleRuleSummary}"
+                                               FontSize="10"
+                                               Foreground="#93C5FD"
+                                               VerticalAlignment="Center"
+                                               Margin="8,0,0,0"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <CheckBox IsChecked="{Binding ShowAllProfiles}"
+                                  Content="All"
+                                  ToolTip="Show all saved profiles across every app/platform"
+                                  Margin="0,0,8,0"/>
+                        <Button Content="+ New"
+                                Command="{Binding CreateProfileCommand}"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Padding="9,5"
+                                FontSize="11"
+                                Margin="0,0,5,0"
+                                ToolTip="Create a new game or application profile"/>
+                        <Button Content="Link"
+                                Command="{Binding LinkExistingProfileCommand}"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Padding="9,5"
+                                FontSize="11"
+                                Margin="0,0,5,0"
+                                ToolTip="Reuse an existing game preset on this platform"/>
+                        <Button Content="Suggest"
+                                Command="{Binding OpenOnlineSuggestionsCommand}"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Padding="9,5"
+                                FontSize="11"
+                                Margin="0,0,5,0"
+                                ToolTip="Search online references &amp; configuration templates"/>
+                        <Button Content="Edit"
+                                Command="{Binding EditSelectedProfileCommand}"
+                                IsEnabled="{Binding HasSelectedProfile}"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Padding="9,5"
+                                FontSize="11"
+                                Margin="0,0,5,0"/>
+                        <Button Content="Fork"
+                                Command="{Binding ForkActiveProfileCommand}"
+                                Visibility="{Binding IsSelectedProfileShared, Converter={StaticResource BoolToVis}}"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Padding="9,5"
+                                FontSize="11"
+                                Margin="0,0,5,0"
+                                ToolTip="Make an independent copy of this shared preset for this platform"/>
+                        <Button Content="Save"
+                                Command="{Binding SaveSessionProfilePermanentlyCommand}"
+                                Visibility="{Binding IsSelectedProfileSessionOnly, Converter={StaticResource BoolToVis}}"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Padding="9,5"
+                                FontSize="11"
+                                Margin="0,0,5,0"
+                                ToolTip="Save this session-only imported profile permanently"/>
+                        <Button Content="Delete"
+                                Command="{Binding DeleteSelectedProfileCommand}"
+                                IsEnabled="{Binding HasSelectedProfile}"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Padding="9,5"
+                                FontSize="11"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Row C: Match / Ambiguity Info Banner -->
+                <Border Visibility="{Binding HasProfileMatchBanner, Converter={StaticResource BoolToVis}}"
+                        Background="#141B29"
+                        BorderBrush="#2C3A55"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="8,5"
+                        Margin="0,0,0,8">
+                    <TextBlock Text="{Binding ProfileMatchBannerText}"
+                               FontSize="11"
+                               Foreground="#CBD5E1"
+                               TextWrapping="Wrap"/>
+                </Border>
+
+                <!-- Row D: Self-Contained Offline Sharing Strip -->
+                <Grid Visibility="{Binding CanShareActiveProfile, Converter={StaticResource BoolToVis}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="8"/>
+                        <ColumnDefinition Width="260"/>
+                        <ColumnDefinition Width="8"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Text="SHARE CODE"
+                               FontSize="10"
+                               FontWeight="Bold"
+                               Foreground="{StaticResource SecondaryTextBrush}"
+                               VerticalAlignment="Center"/>
+
+                    <TextBox Grid.Column="2"
+                             Text="{Binding ActiveShareCodePreview, Mode=OneWay}"
+                             IsReadOnly="True"
+                             Height="28"
+                             FontSize="11"
+                             ToolTip="Preview only — click Copy to copy the complete sharing code"/>
+
+                    <Button Grid.Column="4"
+                            Command="{Binding CopyShareCodeCommand}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Height="28"
+                            Padding="10,2"
+                            ToolTip="Copy the complete self-contained sharing code to clipboard">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="⧉" FontSize="12" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="Copy Code" FontSize="11" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <TextBlock Grid.Column="6"
+                               Text="{Binding ActiveShareCodeStatus}"
+                               FontSize="11"
+                               Foreground="#93C5FD"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"/>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- MAIN WORKSPACE AREA -->
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <Grid>
+                <!-- Empty/Onboarding State when Focused Apps has no selected profile -->
+                <Border Visibility="{Binding IsProfileWorkspaceVisible, Converter={StaticResource BoolToVis}}"
+                        Background="Transparent">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="500"/>
+                            <ColumnDefinition Width="14"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- LEFT COLUMN: Keyboard, Mouse, and Macro Controls -->
+                        <StackPanel Grid.Column="0">
 
             <!-- 1. Status Header Card -->
             <Border Style="{StaticResource CardStyle}">
@@ -79,6 +431,18 @@
                                        Foreground="{StaticResource SecondaryTextBrush}"
                                        FontSize="12"
                                        VerticalAlignment="Center"/>
+
+                            <Border Visibility="{Binding HasActiveProfileContext, Converter={StaticResource BoolToVis}}"
+                                    Background="#1E3A5F"
+                                    CornerRadius="6"
+                                    Padding="7,2"
+                                    Margin="8,0,0,0"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="{Binding ActiveProfileContextText}"
+                                           FontSize="10"
+                                           FontWeight="SemiBold"
+                                           Foreground="#DBEAFE"/>
+                            </Border>
                         </StackPanel>
 
                         <TextBlock Text="{Binding StatusSubtext}"
@@ -244,51 +608,163 @@
                 </Grid>
             </Border>
 
+            <!-- SELECTED KEY / KEYBOARD / MOUSE PRESET DETAILS CARD (High Contrast) -->
+            <Border Visibility="{Binding ShowKeyboardOrMousePresetDetails, Converter={StaticResource BoolToVis}}"
+                    Background="#141C2B"
+                    BorderBrush="#3B82F6"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="12"
+                    Margin="0,0,0,10">
+                <StackPanel DataContext="{Binding SelectedPresetDetails}">
+                    <DockPanel Margin="0,0,0,8">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border CornerRadius="4" Padding="6,2" Margin="0,0,7,0" VerticalAlignment="Center">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="#1E3A8A"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static models:FavouriteKind.SpamPreset}">
+                                                <Setter Property="Background" Value="#0F766E"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static models:FavouriteKind.MousePreset}">
+                                                <Setter Property="Background" Value="#B45309"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <TextBlock Text="{Binding KindBadge}" FontSize="9" FontWeight="Bold" Foreground="#FFFFFF"/>
+                            </Border>
+                            <TextBlock Text="{Binding PresetName}" FontSize="13" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+
+                        <Border Background="#1E293B"
+                                BorderBrush="#475569"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="7,2"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center">
+                            <TextBlock Text="{Binding ModeBadge}" FontSize="9" FontWeight="Bold" Foreground="#E2E8F0"/>
+                        </Border>
+                    </DockPanel>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Border CornerRadius="7" Padding="14,7" VerticalAlignment="Center" BorderThickness="1.5">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Background" Value="#1D4ED8"/>
+                                    <Setter Property="BorderBrush" Value="#93C5FD"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsMousePrimary}" Value="True">
+                                            <Setter Property="Background" Value="#B45309"/>
+                                            <Setter Property="BorderBrush" Value="#FCD34D"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="{Binding PrimaryButtonLabel}"
+                                       FontSize="14"
+                                       FontWeight="Bold"
+                                       Foreground="#FFFFFF"
+                                       HorizontalAlignment="Center"/>
+                        </Border>
+
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding HoldSummary}" FontSize="12" FontWeight="SemiBold" Foreground="#F8FAFC"/>
+                            <TextBlock Text="{Binding GapSummary}" FontSize="11" Foreground="#93C5FD" Margin="0,2,0,0"/>
+                            <TextBlock Text="{Binding ExtraInfo}"
+                                       Visibility="{Binding HasExtraInfo, Converter={StaticResource BoolToVis}}"
+                                       FontSize="11"
+                                       Foreground="#CBD5E1"
+                                       Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
             <!-- KEYBOARD SPAMMER SECTION -->
             <StackPanel Visibility="{Binding IsSpammerMode, Converter={StaticResource BoolToVis}}">
                 <!-- Target Key Card -->
                 <Border Style="{StaticResource CardStyle}">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
 
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="KEY TO SPAM" FontSize="11" FontWeight="Bold"
-                                       Foreground="{StaticResource SecondaryTextBrush}"/>
-                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0" VerticalAlignment="Center">
-                                <Border Style="{StaticResource KeycapBadgeStyle}">
-                                    <TextBlock Text="{Binding TargetKeyDisplay}"
-                                               FontSize="15"
-                                               FontWeight="Bold"
-                                               HorizontalAlignment="Center"/>
-                                </Border>
-                                <TextBlock Text="{Binding TargetKeyScanCode}"
-                                           Foreground="{StaticResource SecondaryTextBrush}"
-                                           FontSize="12"
-                                           VerticalAlignment="Center"
-                                           Margin="10,0,0,0"/>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="KEY TO SPAM / HOLD" FontSize="11" FontWeight="Bold"
+                                           Foreground="{StaticResource SecondaryTextBrush}"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0" VerticalAlignment="Center">
+                                    <Border Style="{StaticResource KeycapBadgeStyle}">
+                                        <TextBlock Text="{Binding TargetKeyDisplay}"
+                                                   FontSize="15"
+                                                   FontWeight="Bold"
+                                                   HorizontalAlignment="Center"/>
+                                    </Border>
+                                    <TextBlock Text="{Binding TargetKeyScanCode}"
+                                               Foreground="{StaticResource SecondaryTextBrush}"
+                                               FontSize="12"
+                                               VerticalAlignment="Center"
+                                               Margin="10,0,0,0"/>
+                                </StackPanel>
                             </StackPanel>
-                        </StackPanel>
 
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Content="Cancel"
-                                    Command="{Binding CancelCaptureCommand}"
-                                    Style="{StaticResource SecondaryButtonStyle}"
-                                    Visibility="{Binding IsCapturingTargetKey, Converter={StaticResource BoolToVis}}"
-                                    Margin="0,0,8,0"/>
-                            <Button Content="{Binding SetTargetKeyButtonText}"
-                                    Command="{Binding StartCaptureTargetKeyCommand}"
-                                    Style="{StaticResource SecondaryButtonStyle}"
-                                    MinWidth="112"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="Cancel"
+                                        Command="{Binding CancelCaptureCommand}"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Visibility="{Binding IsCapturingTargetKey, Converter={StaticResource BoolToVis}}"
+                                        Margin="0,0,8,0"/>
+                                <Button Content="{Binding SetTargetKeyButtonText}"
+                                        Command="{Binding StartCaptureTargetKeyCommand}"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        MinWidth="112"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <Separator Background="#283042" Margin="0,12,0,10"/>
+
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="Action:" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}"
+                                       VerticalAlignment="Center" Margin="0,0,14,0"/>
+                            <RadioButton GroupName="KeyboardActionMode"
+                                         Content="Repeat"
+                                         IsChecked="{Binding IsKeyboardRepeatMode}"
+                                         Margin="0,0,18,0"/>
+                            <RadioButton GroupName="KeyboardActionMode"
+                                         Content="Hold"
+                                         IsChecked="{Binding IsKeyboardHoldMode}"
+                                         ToolTip="Keep the selected key held down until stopped"/>
                         </StackPanel>
-                    </Grid>
+                    </StackPanel>
                 </Border>
 
                 <!-- Interval & Random Offset Card -->
-                <Border Style="{StaticResource CardStyle}">
+                <Border IsEnabled="{Binding IsKeyboardRepeatMode}">
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource CardStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsKeyboardHoldMode}" Value="True">
+                                    <Setter Property="Opacity" Value="0.45"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
                     <StackPanel>
+                        <TextBlock Text="Hold mode active — key stays held down until stopped."
+                                   Visibility="{Binding IsKeyboardHoldMode, Converter={StaticResource BoolToVis}}"
+                                   FontSize="11"
+                                   Foreground="#93C5FD"
+                                   Margin="0,0,0,8"/>
                         <DockPanel Margin="0,0,0,8">
                             <TextBlock Text="INTERVAL" FontSize="11" FontWeight="Bold"
                                        Foreground="{StaticResource SecondaryTextBrush}"/>
@@ -402,6 +878,11 @@
                                 <RadioButton GroupName="MouseClickType"
                                              Content="Double"
                                              IsChecked="{Binding IsMouseDoubleClick}"/>
+                                <RadioButton GroupName="MouseClickType"
+                                             Content="Hold"
+                                             IsChecked="{Binding IsMouseHoldClick}"
+                                             Margin="14,0,0,0"
+                                             ToolTip="Keep the selected mouse button held down until stopped"/>
                             </StackPanel>
                         </Grid>
 
@@ -450,8 +931,22 @@
                 </Border>
 
                 <!-- Mouse Interval & Random Offset Card -->
-                <Border Style="{StaticResource CardStyle}">
+                <Border IsEnabled="{Binding IsMouseIntervalEnabled}">
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource CardStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsMouseHoldClick}" Value="True">
+                                    <Setter Property="Opacity" Value="0.45"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
                     <StackPanel>
+                        <TextBlock Text="Hold mode active — button stays held down until stopped."
+                                   Visibility="{Binding IsMouseHoldClick, Converter={StaticResource BoolToVis}}"
+                                   FontSize="11"
+                                   Foreground="#93C5FD"
+                                   Margin="0,0,0,8"/>
                         <DockPanel Margin="0,0,0,8">
                             <TextBlock Text="MOUSE INTERVAL" FontSize="11" FontWeight="Bold"
                                        Foreground="{StaticResource SecondaryTextBrush}"/>
@@ -626,7 +1121,7 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Playback Options & Saved Macros Card -->
+                <!-- Playback Options & Macro Sequence Details Card -->
                 <Border Style="{StaticResource CardStyle}">
                     <StackPanel>
                         <TextBlock Text="PLAYBACK MODE" FontSize="11" FontWeight="Bold"
@@ -664,144 +1159,154 @@
 
                         <Separator Background="#283042" Margin="0,0,0,10"/>
 
-                        <DockPanel Margin="0,0,0,8">
-                            <TextBlock Text="SAVED MACROS" FontSize="11" FontWeight="Bold"
-                                       Foreground="{StaticResource SecondaryTextBrush}"/>
-                            <TextBlock Text="{Binding SavedMacrosCountLabel}"
-                                       HorizontalAlignment="Right"
-                                       FontSize="11"
-                                       Foreground="{StaticResource SecondaryTextBrush}"/>
-                        </DockPanel>
+                        <!-- High-Contrast Macro Sequence Details Inspector -->
+                        <TextBlock Text="MACRO SEQUENCE DETAILS" FontSize="11" FontWeight="Bold"
+                                   Foreground="{StaticResource SecondaryTextBrush}"
+                                   Margin="0,0,0,8"/>
 
-                        <Border Visibility="{Binding IsSavedMacrosEmpty, Converter={StaticResource BoolToVis}}"
-                                Background="#141822"
+                        <Border Background="#141822"
                                 BorderBrush="#252D3E"
                                 BorderThickness="1"
                                 CornerRadius="6"
-                                Padding="10"
-                                Margin="0,0,0,8">
-                            <TextBlock Text="No saved macros yet. Click Record Macro above to capture inputs and timing."
+                                Padding="10">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ShowMacroSequenceDetails}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="Click a saved macro in the Favourites list on the right (or record one above) to inspect every key/click, hold duration, and gap between presses."
                                        FontSize="11"
                                        Foreground="{StaticResource SecondaryTextBrush}"
                                        TextWrapping="Wrap"/>
                         </Border>
 
-                        <ListBox ItemsSource="{Binding SavedMacros}"
-                                 SelectedItem="{Binding SelectedMacro}"
-                                 Visibility="{Binding HasSavedMacros, Converter={StaticResource BoolToVis}}"
-                                 Background="Transparent"
-                                 BorderThickness="0"
-                                 MaxHeight="110"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                 Margin="0,0,0,8">
-                            <ListBox.ItemContainerStyle>
-                                <Style TargetType="ListBoxItem">
-                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                                    <Setter Property="Padding" Value="0"/>
-                                    <Setter Property="Margin" Value="0,0,0,4"/>
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="ListBoxItem">
-                                                <Border x:Name="Bd"
-                                                        Background="#151923"
-                                                        BorderBrush="#273044"
+                        <StackPanel Visibility="{Binding ShowMacroSequenceDetails, Converter={StaticResource BoolToVis}}"
+                                    DataContext="{Binding SelectedPresetDetails}">
+                            <Border Background="#141C2B"
+                                    BorderBrush="#6D28D9"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="10,8"
+                                    Margin="0,0,0,8">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <TextBlock Text="{Binding PresetName}"
+                                                   FontSize="13"
+                                                   FontWeight="Bold"
+                                                   Foreground="#FFFFFF"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <Border Background="#6D28D9"
+                                                CornerRadius="4"
+                                                Padding="6,2"
+                                                HorizontalAlignment="Right">
+                                            <TextBlock Text="{Binding ModeBadge}" FontSize="9" FontWeight="Bold" Foreground="#FFFFFF"/>
+                                        </Border>
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding HoldSummary}" FontSize="11" FontWeight="SemiBold" Foreground="#E2E8F0" Margin="0,4,0,0"/>
+                                    <TextBlock Text="{Binding GapSummary}" FontSize="11" Foreground="#93C5FD" Margin="0,2,0,0"/>
+                                    <TextBlock Text="{Binding ExtraInfo}"
+                                               Visibility="{Binding HasExtraInfo, Converter={StaticResource BoolToVis}}"
+                                               FontSize="11"
+                                               Foreground="#CBD5E1"
+                                               Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </Border>
+
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="220">
+                                <ItemsControl ItemsSource="{Binding Steps}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type models:PresetInputStep}">
+                                            <StackPanel Margin="0,0,0,4">
+                                                <!-- Gap / Overlap Indicator Pill -->
+                                                <Border Visibility="{Binding HasGap, Converter={StaticResource BoolToVis}}"
+                                                        Background="#0F2942"
+                                                        BorderBrush="#38BDF8"
+                                                        BorderThickness="1"
+                                                        CornerRadius="4"
+                                                        Padding="7,2"
+                                                        Margin="18,1,0,4"
+                                                        HorizontalAlignment="Left">
+                                                    <TextBlock FontSize="10" FontWeight="SemiBold" Foreground="#BAE6FD">
+                                                        <Run Text="↓ "/>
+                                                        <Run Text="{Binding GapLabel, Mode=OneWay}"/>
+                                                    </TextBlock>
+                                                </Border>
+
+                                                <!-- Input Press Step Card -->
+                                                <Border Background="#141A27"
+                                                        BorderBrush="#334155"
                                                         BorderThickness="1"
                                                         CornerRadius="6"
                                                         Padding="8,6">
-                                                    <ContentPresenter/>
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="Bd" Property="Background" Value="#1E2535"/>
-                                                    </Trigger>
-                                                    <Trigger Property="IsSelected" Value="True">
-                                                        <Setter TargetName="Bd" Property="Background" Value="#1E3A5F"/>
-                                                        <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                </Style>
-                            </ListBox.ItemContainerStyle>
-                            <ListBox.ItemTemplate>
-                                <DataTemplate DataType="{x:Type models:MacroDefinition}">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="8"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="8"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="8"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
 
-                                        <TextBlock Grid.Column="0"
-                                                   Text="{Binding Name}"
-                                                   FontWeight="SemiBold"
-                                                   FontSize="12"
-                                                   VerticalAlignment="Center"
-                                                   TextTrimming="CharacterEllipsis"/>
-
-                                        <TextBlock Grid.Column="1"
-                                                   Text="{Binding Summary}"
-                                                   FontSize="11"
-                                                   Foreground="{StaticResource SecondaryTextBrush}"
-                                                   VerticalAlignment="Center"/>
-
-                                        <Button Grid.Column="3"
-                                                Command="{Binding DataContext.DeleteMacroCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                CommandParameter="{Binding}"
-                                                Cursor="Hand"
-                                                Width="22"
-                                                Height="22"
-                                                ToolTip="Delete macro">
-                                            <Button.Template>
-                                                <ControlTemplate TargetType="Button">
-                                                    <Border x:Name="DelBd" Background="Transparent" CornerRadius="4">
-                                                        <TextBlock x:Name="DelTxt"
-                                                                   Text="×"
-                                                                   FontSize="14"
+                                                        <TextBlock Grid.Column="0"
+                                                                   Text="{Binding StepNumber, StringFormat=#{0}}"
+                                                                   FontSize="11"
                                                                    FontWeight="Bold"
-                                                                   Foreground="{StaticResource SecondaryTextBrush}"
-                                                                   HorizontalAlignment="Center"
+                                                                   Foreground="#94A3B8"
                                                                    VerticalAlignment="Center"/>
-                                                    </Border>
-                                                    <ControlTemplate.Triggers>
-                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter TargetName="DelBd" Property="Background" Value="#3B1A20"/>
-                                                            <Setter TargetName="DelTxt" Property="Foreground" Value="#FCA5A5"/>
-                                                        </Trigger>
-                                                    </ControlTemplate.Triggers>
-                                                </ControlTemplate>
-                                            </Button.Template>
-                                        </Button>
-                                    </Grid>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
 
-                        <!-- Selected Macro Rename & Favourite Bar -->
-                        <Grid IsEnabled="{Binding HasSelectedMacro}">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="8"/>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="6"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
+                                                        <Border Grid.Column="2" CornerRadius="5" Padding="9,3" BorderThickness="1" VerticalAlignment="Center">
+                                                            <Border.Style>
+                                                                <Style TargetType="Border">
+                                                                    <Setter Property="Background" Value="#1D4ED8"/>
+                                                                    <Setter Property="BorderBrush" Value="#93C5FD"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsMouse}" Value="True">
+                                                                            <Setter Property="Background" Value="#B45309"/>
+                                                                            <Setter Property="BorderBrush" Value="#FCD34D"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Border.Style>
+                                                            <TextBlock Text="{Binding InputLabel}"
+                                                                       FontSize="12"
+                                                                       FontWeight="Bold"
+                                                                       Foreground="#FFFFFF"/>
+                                                        </Border>
 
-                            <TextBox Grid.Column="0"
-                                     Text="{Binding RenameMacroName, UpdateSourceTrigger=PropertyChanged}"
-                                     MaxLength="40"/>
-                            <Button Grid.Column="2"
-                                    Content="Rename"
-                                    Command="{Binding RenameSelectedMacroCommand}"
-                                    Style="{StaticResource SecondaryButtonStyle}"/>
-                            <Button Grid.Column="4"
-                                    Content="+ Favourite"
-                                    Command="{Binding SaveMacroFavouriteCommand}"
-                                    Style="{StaticResource SecondaryButtonStyle}"
-                                    ToolTip="Pin this macro + playback mode to Favourites"/>
-                        </Grid>
+                                                        <TextBlock Grid.Column="4"
+                                                                   Text="{Binding PositionText}"
+                                                                   Visibility="{Binding HasPosition, Converter={StaticResource BoolToVis}}"
+                                                                   FontSize="11"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="#FDE68A"
+                                                                   VerticalAlignment="Center"/>
+
+                                                        <Border Grid.Column="5"
+                                                                Background="#11322A"
+                                                                BorderBrush="#34D399"
+                                                                BorderThickness="1"
+                                                                CornerRadius="4"
+                                                                Padding="7,2"
+                                                                VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding HoldDurationLabel}"
+                                                                       FontSize="10"
+                                                                       FontWeight="Bold"
+                                                                       Foreground="#A7F3D0"/>
+                                                        </Border>
+                                                    </Grid>
+                                                </Border>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
             </StackPanel>
@@ -905,7 +1410,7 @@
         </StackPanel>
 
         <!-- RIGHT COLUMN: Favourites Panel -->
-        <Border Grid.Row="0" Grid.Column="2" Style="{StaticResource CardStyle}" Margin="0">
+        <Border Grid.Column="2" Style="{StaticResource CardStyle}" Margin="0">
             <DockPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                     <TextBlock Text="FAVOURITES"
@@ -959,10 +1464,10 @@
                                 ToolTip="Save only the current target key for one-click loading"/>
 
                         <Button Grid.Column="2"
-                                Content="+ Save Preset"
+                                Content="+ Save Keyboard"
                                 Command="{Binding SavePresetFavouriteCommand}"
                                 Style="{StaticResource SecondaryButtonStyle}"
-                                ToolTip="Save key, interval, random offset, and window filter as a full preset"/>
+                                ToolTip="Save key, action mode, interval, random offset, and window filter as a keyboard preset"/>
                     </Grid>
 
                     <Button Content="+ Save Mouse Preset"
@@ -1007,7 +1512,9 @@
                                 <Grid Margin="0,0,0,7">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="6"/>
+                                        <ColumnDefinition Width="5"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="5"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
 
@@ -1015,7 +1522,7 @@
                                             Command="{Binding DataContext.LoadFavouriteCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                             CommandParameter="{Binding}"
                                             Cursor="Hand"
-                                            ToolTip="Click to load this favourite">
+                                            ToolTip="Click to load and inspect this preset">
                                         <Button.Template>
                                             <ControlTemplate TargetType="Button">
                                                 <Border x:Name="CardBd"
@@ -1029,8 +1536,12 @@
                                                             <RowDefinition Height="Auto"/>
                                                             <RowDefinition Height="Auto"/>
                                                         </Grid.RowDefinitions>
-                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                            <Border CornerRadius="4" Padding="6,2" Margin="0,0,8,0" VerticalAlignment="Center">
+                                                        <Grid VerticalAlignment="Center">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <Border Grid.Column="0" CornerRadius="4" Padding="6,2" Margin="0,0,8,0" VerticalAlignment="Center">
                                                                 <Border.Style>
                                                                     <Style TargetType="Border">
                                                                         <Setter Property="Background" Value="#1E3A8A"/>
@@ -1049,12 +1560,13 @@
                                                                 </Border.Style>
                                                                 <TextBlock Text="{Binding KindBadge}" FontSize="9" FontWeight="Bold" Foreground="#F8FAFC"/>
                                                             </Border>
-                                                            <TextBlock Text="{Binding Name}"
+                                                            <TextBlock Grid.Column="1"
+                                                                       Text="{Binding Name}"
                                                                        FontSize="12"
                                                                        FontWeight="SemiBold"
                                                                        TextTrimming="CharacterEllipsis"
-                                                                       MaxWidth="195"/>
-                                                        </StackPanel>
+                                                                       VerticalAlignment="Center"/>
+                                                        </Grid>
                                                         <TextBlock Grid.Row="1"
                                                                    Text="{Binding Summary}"
                                                                    FontSize="11"
@@ -1064,6 +1576,10 @@
                                                     </Grid>
                                                 </Border>
                                                 <ControlTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                        <Setter TargetName="CardBd" Property="Background" Value="#1E3A5F"/>
+                                                        <Setter TargetName="CardBd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                                    </DataTrigger>
                                                     <Trigger Property="IsMouseOver" Value="True">
                                                         <Setter TargetName="CardBd" Property="Background" Value="#283144"/>
                                                         <Setter TargetName="CardBd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
@@ -1074,6 +1590,38 @@
                                     </Button>
 
                                     <Button Grid.Column="2"
+                                            Command="{Binding DataContext.EditFavouriteCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}"
+                                            Width="28"
+                                            Cursor="Hand"
+                                            ToolTip="Rename preset">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="EditBd"
+                                                        Background="#202736"
+                                                        BorderBrush="#2E374C"
+                                                        BorderThickness="1"
+                                                        CornerRadius="8">
+                                                    <TextBlock x:Name="EditTxt"
+                                                               Text="✎"
+                                                               FontSize="13"
+                                                               FontWeight="Bold"
+                                                               Foreground="{StaticResource SecondaryTextBrush}"
+                                                               HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="EditBd" Property="Background" Value="#1E3A5F"/>
+                                                        <Setter TargetName="EditBd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                                        <Setter TargetName="EditTxt" Property="Foreground" Value="#93C5FD"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+
+                                    <Button Grid.Column="4"
                                             Command="{Binding DataContext.DeleteFavouriteCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                             CommandParameter="{Binding}"
                                             Content="×"
@@ -1112,9 +1660,57 @@
                 </ScrollViewer>
             </DockPanel>
         </Border>
+                    </Grid>
+                </Border>
+
+                <!-- Focused Apps No-Profile Onboarding Card -->
+                <Border VerticalAlignment="Top"
+                        Padding="24">
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource CardStyle}">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsProfileWorkspaceVisible}" Value="False">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <StackPanel HorizontalAlignment="Center" MaxWidth="540">
+                        <TextBlock Text="Select or Create a Game / Application Profile"
+                                   FontSize="16"
+                                   FontWeight="Bold"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,0,0,8"/>
+                        <TextBlock Text="Profiles in Focused Apps keep separate Keyboard, Mouse, Macro, and Favourite configurations from General mode. For browsers and cloud gaming platforms, select the game you are playing or create a profile with online icon search."
+                                   FontSize="12"
+                                   Foreground="{StaticResource SecondaryTextBrush}"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,16"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <Button Content="+ Create New Profile"
+                                    Command="{Binding CreateProfileCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Padding="14,8"
+                                    Margin="0,0,10,0"/>
+                            <Button Content="Link Existing Preset"
+                                    Command="{Binding LinkExistingProfileCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Padding="14,8"
+                                    Margin="0,0,10,0"/>
+                            <Button Content="Import Share Code"
+                                    Command="{Binding OpenImportCodeCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Padding="14,8"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </ScrollViewer>
 
         <!-- FOOTER ROW -->
-        <Grid Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Margin="2,10,2,0">
+        <Grid Grid.Row="3" Margin="2,10,2,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>

@@ -27,7 +27,7 @@ public class FavouritePresetTests
             true,
             "MyMMO");
 
-        TestAssert.Equal("PRESET", preset.KindBadge);
+        TestAssert.Equal("KEYBOARD", preset.KindBadge);
         TestAssert.True(preset.Name.Contains("150 ms", StringComparison.Ordinal));
         TestAssert.True(preset.Summary.Contains("±25 ms", StringComparison.Ordinal));
         TestAssert.True(preset.Summary.Contains("MyMMO", StringComparison.Ordinal));
@@ -83,5 +83,42 @@ public class FavouritePresetTests
         var (isValid, error) = FavouritePresetHelper.ValidateFavouriteLoad(mouseFav, KeyF6, KeyF8);
         TestAssert.True(isValid);
         TestAssert.Null(error);
+    }
+
+    public void HoldPresets_GenerateReadableHoldSummaries()
+    {
+        var kbHold = FavouritePresetHelper.CreateSpamPresetFavourite(
+            null,
+            KeyF,
+            0,
+            0,
+            100,
+            false,
+            0,
+            true,
+            "MyMMO",
+            holdKey: true);
+
+        TestAssert.Equal("F • Hold", kbHold.Name);
+        TestAssert.True(kbHold.HoldKey);
+        TestAssert.Equal("F • Hold • MyMMO", kbHold.Summary);
+
+        var mouseHold = FavouritePresetHelper.CreateMousePresetFavourite(
+            null,
+            MouseButtonKind.Left,
+            MouseClickType.Hold,
+            true,
+            50,
+            75,
+            0,
+            0,
+            100,
+            false,
+            0,
+            false,
+            null);
+
+        TestAssert.Equal("Left Click • Hold", mouseHold.Name);
+        TestAssert.Equal("Left Click (Hold) @ (50, 75)", mouseHold.Summary);
     }
 }

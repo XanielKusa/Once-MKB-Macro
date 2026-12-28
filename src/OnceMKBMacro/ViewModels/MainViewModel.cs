@@ -40,9 +40,29 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly IWindowFocusService _windowFocusService;
     private readonly ISoundFeedbackService _soundFeedback;
     private readonly ISettingsStoreService _settingsStore;
+    private readonly IApplicationDetectionService _applicationDetection;
+    private readonly IIconService _iconService;
+    private readonly IProfileManagerService _profileManager;
+    private readonly IPresetShareService _presetShareService;
     private readonly DispatcherTimer _saveDebounceTimer;
 
+    private AppSection _activeSection = AppSection.General;
     private AppWorkMode _activeMode = AppWorkMode.Spammer;
+    private PresetConfiguration _generalConfig = PresetConfiguration.CreateDefault();
+
+    // Focused Apps & Profile state
+    private DetectedAppInfo? _detectedApp;
+    private string? _detectedAppIconFileName;
+    private System.Windows.Media.ImageSource? _detectedAppIcon;
+    private GameProfile? _activeProfile;
+    private ProfilePlatformAssociation? _activeAssociation;
+    private ProfileDisplayItem? _selectedProfileItem;
+    private bool _showAllProfiles;
+    private string? _profileMatchBannerText;
+    private string _activeShareCodePreview = string.Empty;
+    private string _activeShareCodeFull = string.Empty;
+    private string _activeShareCodeStatus = "No active profile";
+    private bool _isUpdatingProfileSelection;
 
     // Keyboard Spammer state
     private KeyBinding _targetKey;
@@ -51,6 +71,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private string _millisecondsText = "100";
     private bool _randomOffsetEnabled;
     private string _randomOffsetMsText = "15";
+    private bool _keyboardHoldMode;
     private long _pressCount;
 
     // Separate Mouse Auto Clicker state
@@ -79,6 +100,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     // Favourites & Macros
     private string _newFavouriteName = string.Empty;
+    private FavouriteItem? _selectedFavourite;
+    private SelectedPresetDetails? _selectedPresetDetails;
     private MacroDefinition? _selectedMacro;
     private IReadOnlyList<MacroEvent>? _draftEvents;
     private int _recordingPressCount;
@@ -98,6 +121,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private bool _disposed;
 
     public event PropertyChangedEventHandler? PropertyChanged;
+    public event Action? OpenCreateProfileRequested;
+    public event Action? OpenLinkExistingProfileRequested;
+    public event Action? OpenEditProfileRequested;
+    public event Action? OpenOnlineSuggestionsRequested;
+    public event Action? OpenImportCodeRequested;
+    public event Action<string, PresetShareEncodeResult>? ShareCodeCopied;
+    public event Action<FavouriteItem>? EditFavouriteRequested;
 
     public MainViewModel(
         Dispatcher dispatcher,
@@ -109,7 +139,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         IGlobalMouseHookService mouseHook,
         IWindowFocusService windowFocusService,
         ISoundFeedbackService soundFeedback,
-        ISettingsStoreService settingsStore)
+        ISettingsStoreService settingsStore,
+        IApplicationDetectionService? applicationDetection = null,
+        IIconService? iconService = null,
+        IProfileManagerService? profileManager = null,
+        IPresetShareService? presetShareService = null)
     {
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _spamEngine = spamEngine ?? throw new ArgumentNullException(nameof(spamEngine));
@@ -121,6 +155,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _windowFocusService = windowFocusService ?? throw new ArgumentNullException(nameof(windowFocusService));
         _soundFeedback = soundFeedback ?? throw new ArgumentNullException(nameof(soundFeedback));
         _settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
+        _applicationDetection = applicationDetection ?? new ApplicationDetectionService(_dispatcher);
+        _iconService = iconService ?? new IconService();
+        _profileManager = profileManager ?? new ProfileManagerService();
+        _presetShareService = presetShareService ?? new PresetShareService();
 
         _targetKey = KeyBindingFactory.DefaultTargetKey;
         _triggerHotkey = KeyBindingFactory.DefaultTriggerHotkey;
@@ -130,6 +168,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         OpenWindows = new ObservableCollection<WindowInfo>();
         Favourites = new ObservableCollection<FavouriteItem>();
         SavedMacros = new ObservableCollection<MacroDefinition>();
+        RunningApps = new ObservableCollection<DetectedAppInfo>();
+        AvailableProfiles = new ObservableCollection<ProfileDisplayItem>();
 
         _saveDebounceTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
         {
@@ -137,9 +177,27 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         };
         _saveDebounceTimer.Tick += OnSaveDebounceTick;
 
+        SelectGeneralSectionCommand = new RelayCommand(() => SwitchSection(AppSection.General));
+        SelectFocusedAppsSectionCommand = new RelayCommand(() => SwitchSection(AppSection.FocusedApps));
+
         SelectSpammerModeCommand = new RelayCommand(() => SwitchMode(AppWorkMode.Spammer));
         SelectMouseModeCommand = new RelayCommand(() => SwitchMode(AppWorkMode.MouseClicker));
         SelectMacroModeCommand = new RelayCommand(() => SwitchMode(AppWorkMode.MacroRecorder));
+
+        RefreshDetectedAppCommand = new RelayCommand(RefreshDetectedAppAndWindows);
+        SelectRunningAppCommand = new RelayCommand<DetectedAppInfo>(SelectRunningAppManually);
+        CreateProfileCommand = new RelayCommand(() => OpenCreateProfileRequested?.Invoke());
+        LinkExistingProfileCommand = new RelayCommand(() => OpenLinkExistingProfileRequested?.Invoke());
+        EditSelectedProfileCommand = new RelayCommand(() =>
+        {
+            if (_activeProfile is not null) OpenEditProfileRequested?.Invoke();
+        });
+        OpenOnlineSuggestionsCommand = new RelayCommand(() => OpenOnlineSuggestionsRequested?.Invoke());
+        OpenImportCodeCommand = new RelayCommand(() => OpenImportCodeRequested?.Invoke());
+        CopyShareCodeCommand = new RelayCommand(CopyActiveShareCode);
+        ForkActiveProfileCommand = new RelayCommand(ForkActiveProfile);
+        SaveSessionProfilePermanentlyCommand = new RelayCommand(SaveActiveSessionProfilePermanently);
+        DeleteSelectedProfileCommand = new RelayCommand(DeleteActiveProfile);
 
         ToggleStartStopCommand = new RelayCommand(ToggleStartStop);
         EmergencyStopCommand = new RelayCommand(ExecuteEmergencyStop);
@@ -157,6 +215,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         SaveMousePresetFavouriteCommand = new RelayCommand(SaveMousePresetFavourite);
         SaveMacroFavouriteCommand = new RelayCommand(SaveMacroFavourite);
         LoadFavouriteCommand = new RelayCommand<FavouriteItem>(LoadFavourite);
+        EditFavouriteCommand = new RelayCommand<FavouriteItem>(item =>
+        {
+            if (item is not null) EditFavouriteRequested?.Invoke(item);
+        });
         DeleteFavouriteCommand = new RelayCommand<FavouriteItem>(DeleteFavourite);
         OpenSettingsFolderCommand = new RelayCommand(OpenSettingsFolder);
 
@@ -188,6 +250,14 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         _mouseHook.PhysicalMouseEvent += OnPhysicalMouseEvent;
 
+        _applicationDetection.ForegroundAppChanged += OnForegroundAppChanged;
+        _applicationDetection.Start();
+        if (_applicationDetection.CurrentExternalApp is not null)
+        {
+            ApplyDetectedApp(_applicationDetection.CurrentExternalApp, allowAutoSelect: false);
+        }
+
+        RefreshRunningApps();
         RefreshOpenWindows();
         PrivilegeLabel = AdminHelper.IsRunningAsAdministrator() ? "Administrator" : "Standard";
         IsAdministrator = AdminHelper.IsRunningAsAdministrator();
@@ -196,7 +266,23 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public ObservableCollection<WindowInfo> OpenWindows { get; }
     public ObservableCollection<FavouriteItem> Favourites { get; }
     public ObservableCollection<MacroDefinition> SavedMacros { get; }
+    public ObservableCollection<DetectedAppInfo> RunningApps { get; }
+    public ObservableCollection<ProfileDisplayItem> AvailableProfiles { get; }
     public IReadOnlyList<MouseButtonOption> AvailableMouseButtons => MouseButtonLabels.All;
+
+    public RelayCommand SelectGeneralSectionCommand { get; }
+    public RelayCommand SelectFocusedAppsSectionCommand { get; }
+    public RelayCommand RefreshDetectedAppCommand { get; }
+    public RelayCommand<DetectedAppInfo> SelectRunningAppCommand { get; }
+    public RelayCommand CreateProfileCommand { get; }
+    public RelayCommand LinkExistingProfileCommand { get; }
+    public RelayCommand EditSelectedProfileCommand { get; }
+    public RelayCommand OpenOnlineSuggestionsCommand { get; }
+    public RelayCommand OpenImportCodeCommand { get; }
+    public RelayCommand CopyShareCodeCommand { get; }
+    public RelayCommand ForkActiveProfileCommand { get; }
+    public RelayCommand SaveSessionProfilePermanentlyCommand { get; }
+    public RelayCommand DeleteSelectedProfileCommand { get; }
 
     public RelayCommand SelectSpammerModeCommand { get; }
     public RelayCommand SelectMouseModeCommand { get; }
@@ -216,6 +302,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public RelayCommand SaveMousePresetFavouriteCommand { get; }
     public RelayCommand SaveMacroFavouriteCommand { get; }
     public RelayCommand<FavouriteItem> LoadFavouriteCommand { get; }
+    public RelayCommand<FavouriteItem> EditFavouriteCommand { get; }
     public RelayCommand<FavouriteItem> DeleteFavouriteCommand { get; }
     public RelayCommand OpenSettingsFolderCommand { get; }
 
@@ -229,6 +316,142 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public string PrivilegeLabel { get; }
     public string SettingsFilePath => _settingsStore.SettingsFilePath;
 
+    public AppSection ActiveSection
+    {
+        get => _activeSection;
+        private set
+        {
+            if (SetField(ref _activeSection, value))
+            {
+                OnPropertyChanged(nameof(IsGeneralSection));
+                OnPropertyChanged(nameof(IsFocusedAppsSection));
+                OnPropertyChanged(nameof(IsProfileWorkspaceVisible));
+                OnPropertyChanged(nameof(HasSelectedProfile));
+                OnPropertyChanged(nameof(ActiveProfileContextText));
+                OnPropertyChanged(nameof(HasActiveProfileContext));
+                NotifyStatusProperties();
+            }
+        }
+    }
+
+    public bool IsGeneralSection => _activeSection == AppSection.General;
+    public bool IsFocusedAppsSection => _activeSection == AppSection.FocusedApps;
+    public bool HasSelectedProfile => _activeProfile is not null;
+    public bool IsProfileWorkspaceVisible => IsGeneralSection || HasSelectedProfile;
+
+    public string ActiveProfileContextText => IsFocusedAppsSection && _activeProfile is not null
+        ? $"Profile: {_activeProfile.Name}{(_activeProfile.IsSessionOnly ? " (Session Only)" : string.Empty)}"
+        : string.Empty;
+
+    public bool HasActiveProfileContext => !string.IsNullOrWhiteSpace(ActiveProfileContextText);
+
+    public DetectedAppInfo? DetectedApp
+    {
+        get => _detectedApp;
+        private set
+        {
+            if (SetField(ref _detectedApp, value))
+            {
+                OnPropertyChanged(nameof(HasDetectedApp));
+                OnPropertyChanged(nameof(DetectedAppName));
+                OnPropertyChanged(nameof(DetectedAppSubtitle));
+                OnPropertyChanged(nameof(IsDetectedAppMultiGame));
+                OnPropertyChanged(nameof(DetectedAppOpenStatusText));
+            }
+        }
+    }
+
+    public bool HasDetectedApp => _detectedApp is not null;
+    public string DetectedAppName => _detectedApp?.DisplayName ?? "No external window detected yet";
+    public bool IsDetectedAppMultiGame => _detectedApp?.IsMultiGamePlatform ?? false;
+
+    public string DetectedAppSubtitle
+    {
+        get
+        {
+            if (_detectedApp is null)
+            {
+                return "Switch to an app/game or pick one from the running apps list.";
+            }
+
+            var title = string.IsNullOrWhiteSpace(_detectedApp.WindowTitle)
+                ? "No window title"
+                : _detectedApp.WindowTitle;
+            var status = _detectedApp.IsWindowOpen ? string.Empty : " • Window closed";
+            return $"{_detectedApp.ExecutableName} — {title}{status}";
+        }
+    }
+
+    public string DetectedAppOpenStatusText => _detectedApp is { IsWindowOpen: false }
+        ? "Last window closed"
+        : string.Empty;
+
+    public System.Windows.Media.ImageSource? DetectedAppIcon
+    {
+        get => _detectedAppIcon;
+        private set => SetField(ref _detectedAppIcon, value);
+    }
+
+    public bool ShowAllProfiles
+    {
+        get => _showAllProfiles;
+        set
+        {
+            if (SetField(ref _showAllProfiles, value))
+            {
+                RefreshAvailableProfiles(autoSelectUnique: false);
+            }
+        }
+    }
+
+    public ProfileDisplayItem? SelectedProfileItem
+    {
+        get => _selectedProfileItem;
+        set
+        {
+            if (SetField(ref _selectedProfileItem, value) && !_isUpdatingProfileSelection)
+            {
+                ActivateProfileItem(value);
+            }
+        }
+    }
+
+    public string? ProfileMatchBannerText
+    {
+        get => _profileMatchBannerText;
+        private set
+        {
+            if (SetField(ref _profileMatchBannerText, value))
+            {
+                OnPropertyChanged(nameof(HasProfileMatchBanner));
+            }
+        }
+    }
+
+    public bool HasProfileMatchBanner => !string.IsNullOrWhiteSpace(_profileMatchBannerText);
+    public bool IsSelectedProfileSessionOnly => _activeProfile?.IsSessionOnly ?? false;
+    public bool IsSelectedProfileShared => _activeProfile is not null && _profileManager.GetLinkedPlatformCount(_activeProfile.Id) > 1;
+    public bool CanShareActiveProfile => _activeProfile is not null;
+    public string? ActiveProfileNotes => _activeProfile?.Notes;
+    public bool HasActiveProfileNotes => IsFocusedAppsSection && !string.IsNullOrWhiteSpace(_activeProfile?.Notes);
+
+    public string ActiveShareCodePreview
+    {
+        get => _activeShareCodePreview;
+        private set => SetField(ref _activeShareCodePreview, value);
+    }
+
+    public string ActiveShareCodeStatus
+    {
+        get => _activeShareCodeStatus;
+        private set => SetField(ref _activeShareCodeStatus, value);
+    }
+
+    public GameProfile? ActiveProfile => _activeProfile;
+    public ProfilePlatformAssociation? ActiveAssociation => _activeAssociation;
+    public PlatformDefinition? ActiveDetectedPlatform => _detectedApp is null ? null : FindExistingPlatform(_detectedApp);
+    public string? DetectedAppIconFileName => _detectedAppIconFileName;
+
     public AppWorkMode ActiveMode
     {
         get => _activeMode;
@@ -239,6 +462,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 OnPropertyChanged(nameof(IsSpammerMode));
                 OnPropertyChanged(nameof(IsMouseMode));
                 OnPropertyChanged(nameof(IsMacroMode));
+                OnPropertyChanged(nameof(ShowKeyboardOrMousePresetDetails));
+                OnPropertyChanged(nameof(ShowMacroSequenceDetails));
                 NotifyStatusProperties();
             }
         }
@@ -299,6 +524,40 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             {
                 OnIntervalChanged();
             }
+        }
+    }
+
+    public bool KeyboardHoldMode
+    {
+        get => _keyboardHoldMode;
+        set
+        {
+            if (SetField(ref _keyboardHoldMode, value))
+            {
+                OnPropertyChanged(nameof(IsKeyboardRepeatMode));
+                OnPropertyChanged(nameof(IsKeyboardHoldMode));
+                PushLiveConfigIfRunning();
+                NotifyStatusProperties();
+                SaveSettingsNow();
+            }
+        }
+    }
+
+    public bool IsKeyboardRepeatMode
+    {
+        get => !_keyboardHoldMode;
+        set
+        {
+            if (value) KeyboardHoldMode = false;
+        }
+    }
+
+    public bool IsKeyboardHoldMode
+    {
+        get => _keyboardHoldMode;
+        set
+        {
+            if (value) KeyboardHoldMode = true;
         }
     }
 
@@ -397,6 +656,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             {
                 OnPropertyChanged(nameof(IsMouseSingleClick));
                 OnPropertyChanged(nameof(IsMouseDoubleClick));
+                OnPropertyChanged(nameof(IsMouseHoldClick));
+                OnPropertyChanged(nameof(IsMouseIntervalEnabled));
                 PushLiveMouseConfigIfRunning();
                 NotifyStatusProperties();
                 SaveSettingsNow();
@@ -421,6 +682,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             if (value) SelectedMouseClickType = MouseClickType.Double;
         }
     }
+
+    public bool IsMouseHoldClick
+    {
+        get => _selectedMouseClickType == MouseClickType.Hold;
+        set
+        {
+            if (value) SelectedMouseClickType = MouseClickType.Hold;
+        }
+    }
+
+    public bool IsMouseIntervalEnabled => _selectedMouseClickType != MouseClickType.Hold;
 
     public bool MouseUseFixedPosition
     {
@@ -702,6 +974,53 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool IsFavouritesEmpty => Favourites.Count == 0;
     public string FavouritesCountLabel => Favourites.Count == 1 ? "1 saved" : $"{Favourites.Count} saved";
 
+    public FavouriteItem? SelectedFavourite
+    {
+        get => _selectedFavourite;
+        private set
+        {
+            if (ReferenceEquals(_selectedFavourite, value))
+            {
+                return;
+            }
+
+            if (_selectedFavourite is not null)
+            {
+                _selectedFavourite.IsSelected = false;
+            }
+
+            _selectedFavourite = value;
+            if (_selectedFavourite is not null)
+            {
+                _selectedFavourite.IsSelected = true;
+            }
+
+            OnPropertyChanged();
+        }
+    }
+
+    public SelectedPresetDetails? SelectedPresetDetails
+    {
+        get => _selectedPresetDetails;
+        private set
+        {
+            if (SetField(ref _selectedPresetDetails, value))
+            {
+                OnPropertyChanged(nameof(HasSelectedPresetDetails));
+                OnPropertyChanged(nameof(ShowKeyboardOrMousePresetDetails));
+                OnPropertyChanged(nameof(ShowMacroSequenceDetails));
+            }
+        }
+    }
+
+    public bool HasSelectedPresetDetails => _selectedPresetDetails is not null;
+
+    public bool ShowKeyboardOrMousePresetDetails => _selectedPresetDetails is not null &&
+        ((IsSpammerMode && _selectedPresetDetails.Kind is FavouriteKind.KeyOnly or FavouriteKind.SpamPreset) ||
+         (IsMouseMode && _selectedPresetDetails.Kind == FavouriteKind.MousePreset));
+
+    public bool ShowMacroSequenceDetails => IsMacroMode && _selectedPresetDetails is { Kind: FavouriteKind.Macro };
+
     public bool IsRecording => _macroRecorder.IsRecording;
     public bool HasRecordedDraft => !IsRecording && _draftEvents is not null && _draftEvents.Count > 0;
     public string RecordButtonText => IsRecording ? "Stop Recording" : "Record Macro";
@@ -749,6 +1068,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             {
                 RenameMacroName = value?.Name ?? string.Empty;
                 OnPropertyChanged(nameof(HasSelectedMacro));
+                if (!_isHydrating)
+                {
+                    RefreshSelectedMacroDetailsIfApplicable();
+                }
                 NotifyStatusProperties();
                 SaveSettingsNow();
             }
@@ -770,6 +1093,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 OnPropertyChanged(nameof(IsPlaybackOnce));
                 OnPropertyChanged(nameof(IsPlaybackRepeatCount));
                 OnPropertyChanged(nameof(IsPlaybackLoop));
+                RefreshSelectedMacroDetailsIfApplicable();
                 NotifyStatusProperties();
                 SaveSettingsNow();
             }
@@ -810,6 +1134,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             if (SetField(ref _macroRepeatCountText, value))
             {
+                RefreshSelectedMacroDetailsIfApplicable();
                 NotifyStatusProperties();
                 ScheduleDebouncedSave();
             }
@@ -840,6 +1165,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             if (SetField(ref _replayMouseAtRecordedPosition, value))
             {
+                RefreshSelectedMacroDetailsIfApplicable();
                 SaveSettingsNow();
             }
         }
@@ -899,15 +1225,25 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
             if (_spamEngine.IsRunning)
             {
-                return _spamEngine.IsPausedForFocus
-                    ? PausedWindowMessage("Spammer")
+                if (_spamEngine.IsPausedForFocus)
+                {
+                    return PausedWindowMessage(_keyboardHoldMode ? "Key hold" : "Spammer");
+                }
+
+                return _keyboardHoldMode
+                    ? $"Holding '{_targetKey.DisplayName}' down — press {_triggerHotkey.DisplayName} to release"
                     : $"Spamming '{_targetKey.DisplayName}' every {EffectiveRangeSummary}";
             }
 
             if (_mouseSpamEngine.IsRunning)
             {
-                return _mouseSpamEngine.IsPausedForFocus
-                    ? PausedWindowMessage("Mouse clicker")
+                if (_mouseSpamEngine.IsPausedForFocus)
+                {
+                    return PausedWindowMessage(_selectedMouseClickType == MouseClickType.Hold ? "Mouse hold" : "Mouse clicker");
+                }
+
+                return _selectedMouseClickType == MouseClickType.Hold
+                    ? $"Holding '{_selectedMouseButtonOption.DisplayName}' down — press {_triggerHotkey.DisplayName} to release"
                     : $"Clicking '{_selectedMouseButtonOption.DisplayName}' every {MouseEffectiveRangeSummary}";
             }
 
@@ -926,18 +1262,31 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
             return _activeMode switch
             {
-                AppWorkMode.MouseClicker => $"Mouse ready ({_selectedMouseButtonOption.DisplayName}) — press {_triggerHotkey.DisplayName} to start",
+                AppWorkMode.MouseClicker => _selectedMouseClickType == MouseClickType.Hold
+                    ? $"Hold ready ({_selectedMouseButtonOption.DisplayName}) — press {_triggerHotkey.DisplayName} to hold"
+                    : $"Mouse ready ({_selectedMouseButtonOption.DisplayName}) — press {_triggerHotkey.DisplayName} to start",
                 AppWorkMode.MacroRecorder => _selectedMacro is not null
                     ? $"Macro ready: '{_selectedMacro.Name}' — press {_triggerHotkey.DisplayName} to play"
                     : "Record or select a macro below, then press Start",
-                _ => $"Ready — press {_triggerHotkey.DisplayName} anytime to start"
+                _ => _keyboardHoldMode
+                    ? $"Hold ready ('{_targetKey.DisplayName}') — press {_triggerHotkey.DisplayName} to hold"
+                    : $"Ready — press {_triggerHotkey.DisplayName} anytime to start"
             };
         }
     }
 
-    private string PausedWindowMessage(string prefix) => _selectedWindow is not null
-        ? $"{prefix} paused until '{_selectedWindow.ProcessName}' is focused"
-        : "No target window selected — choose a window below";
+    private string PausedWindowMessage(string prefix)
+    {
+        var resolved = ResolveTargetWindowForExecution();
+        if (resolved is null)
+        {
+            return "No target window selected — choose a window below";
+        }
+
+        return string.IsNullOrWhiteSpace(resolved.RequiredTitleContains)
+            ? $"{prefix} paused until '{resolved.ProcessName}' is focused"
+            : $"{prefix} paused until '{resolved.ProcessName}' (\"{resolved.RequiredTitleContains}\") is focused";
+    }
 
     public string ToggleButtonText
     {
@@ -1004,10 +1353,14 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
             return _activeMode switch
             {
-                AppWorkMode.MouseClicker => $"{_mouseClickCount:N0} clicks",
+                AppWorkMode.MouseClicker => _selectedMouseClickType == MouseClickType.Hold
+                    ? (_mouseSpamEngine.IsRunning ? "Holding button" : "Hold mode")
+                    : $"{_mouseClickCount:N0} clicks",
                 AppWorkMode.MacroRecorder when _selectedMacro is not null => _selectedMacro.Summary,
                 AppWorkMode.MacroRecorder => "0 macros selected",
-                _ => $"{_pressCount:N0} presses"
+                _ => _keyboardHoldMode
+                    ? (_spamEngine.IsRunning ? "Holding key" : "Hold mode")
+                    : $"{_pressCount:N0} presses"
             };
         }
     }
@@ -1081,60 +1434,21 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             var settings = _settingsStore.Load();
 
-            TargetKey = settings.TargetKey ?? KeyBindingFactory.DefaultTargetKey;
             TriggerHotkey = settings.TriggerHotkey ?? KeyBindingFactory.DefaultTriggerHotkey;
             EmergencyStopHotkey = settings.EmergencyStopHotkey ?? KeyBindingFactory.DefaultEmergencyStopHotkey;
-
-            MinutesText = settings.Minutes.ToString();
-            SecondsText = settings.Seconds.ToString();
-            MillisecondsText = settings.Milliseconds.ToString();
-            RandomOffsetEnabled = settings.RandomOffsetEnabled;
-            RandomOffsetMsText = settings.RandomOffsetMs.ToString();
-
-            SelectedMouseButtonOption = MouseButtonLabels.All.FirstOrDefault(o => o.Button == settings.MouseButton)
-                ?? MouseButtonLabels.All[0];
-            SelectedMouseClickType = settings.MouseClickType;
-            MouseMinutesText = settings.MouseMinutes.ToString();
-            MouseSecondsText = settings.MouseSeconds.ToString();
-            MouseMillisecondsText = settings.MouseMilliseconds.ToString();
-            MouseRandomOffsetEnabled = settings.MouseRandomOffsetEnabled;
-            MouseRandomOffsetMsText = settings.MouseRandomOffsetMs.ToString();
-            MouseUseFixedPosition = settings.MouseUseFixedPosition;
-            MouseFixedXText = settings.MouseFixedX.ToString();
-            MouseFixedYText = settings.MouseFixedY.ToString();
-
-            OnlyWhenWindowFocused = settings.OnlyWhenWindowFocused;
-            _savedTargetWindowProcessName = settings.LastTargetWindowProcessName;
             SoundOnToggle = settings.SoundOnToggle;
             MinimizeToTray = settings.MinimizeToTray;
 
-            Favourites.Clear();
-            foreach (var item in settings.Favourites)
-            {
-                Favourites.Add(item);
-            }
+            _generalConfig = settings.ExtractGeneralConfiguration();
+            _profileManager.LoadFromSettings(settings);
 
-            SavedMacros.Clear();
-            foreach (var macro in settings.Macros)
-            {
-                SavedMacros.Add(macro);
-            }
+            // Always start in General section on startup.
+            _activeSection = AppSection.General;
+            HydrateUiFromConfig(_generalConfig);
 
-            SelectedPlaybackMode = settings.LastMacroPlaybackMode;
-            MacroRepeatCountText = Math.Max(1, settings.LastMacroRepeatCount).ToString();
-            RecordMouseInMacros = settings.RecordMouseInMacros;
-            ReplayMouseAtRecordedPosition = settings.ReplayMouseAtRecordedPosition;
-
-            if (!string.IsNullOrWhiteSpace(settings.LastSelectedMacroId))
-            {
-                SelectedMacro = SavedMacros.FirstOrDefault(m => m.Id == settings.LastSelectedMacroId);
-            }
-
-            if (SelectedMacro is null && SavedMacros.Count > 0)
-            {
-                SelectedMacro = SavedMacros[0];
-            }
-
+            OnPropertyChanged(nameof(IsGeneralSection));
+            OnPropertyChanged(nameof(IsFocusedAppsSection));
+            OnPropertyChanged(nameof(IsProfileWorkspaceVisible));
             NotifyFavouritesProperties();
             NotifyMacroCollectionProperties();
             NotifyStatusProperties();
@@ -1143,6 +1457,768 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             _isHydrating = false;
         }
+    }
+
+    private void HydrateUiFromConfig(PresetConfiguration config)
+    {
+        var sanitized = SettingsStoreService.SanitizePresetConfiguration(config, KeyBindingFactory.DefaultTargetKey);
+
+        TargetKey = sanitized.Keyboard.TargetKey ?? KeyBindingFactory.DefaultTargetKey;
+        MinutesText = sanitized.Keyboard.Minutes.ToString();
+        SecondsText = sanitized.Keyboard.Seconds.ToString();
+        MillisecondsText = sanitized.Keyboard.Milliseconds.ToString();
+        RandomOffsetEnabled = sanitized.Keyboard.RandomOffsetEnabled;
+        RandomOffsetMsText = sanitized.Keyboard.RandomOffsetMs.ToString();
+        KeyboardHoldMode = sanitized.Keyboard.HoldKey;
+
+        SelectedMouseButtonOption = MouseButtonLabels.All.FirstOrDefault(o => o.Button == sanitized.Mouse.MouseButton)
+            ?? MouseButtonLabels.All[0];
+        SelectedMouseClickType = sanitized.Mouse.MouseClickType;
+        MouseMinutesText = sanitized.Mouse.Minutes.ToString();
+        MouseSecondsText = sanitized.Mouse.Seconds.ToString();
+        MouseMillisecondsText = sanitized.Mouse.Milliseconds.ToString();
+        MouseRandomOffsetEnabled = sanitized.Mouse.RandomOffsetEnabled;
+        MouseRandomOffsetMsText = sanitized.Mouse.RandomOffsetMs.ToString();
+        MouseUseFixedPosition = sanitized.Mouse.UseFixedPosition;
+        MouseFixedXText = sanitized.Mouse.FixedX.ToString();
+        MouseFixedYText = sanitized.Mouse.FixedY.ToString();
+
+        _savedTargetWindowProcessName = sanitized.Focus.TargetWindowProcessName;
+        OnlyWhenWindowFocused = sanitized.Focus.OnlyWhenWindowFocused;
+        ApplyMatchedWindow(_savedTargetWindowProcessName);
+
+        Favourites.Clear();
+        foreach (var item in sanitized.Favourites)
+        {
+            Favourites.Add(item);
+        }
+
+        SavedMacros.Clear();
+        foreach (var macro in sanitized.Macro.Macros)
+        {
+            SavedMacros.Add(macro);
+        }
+
+        SelectedPlaybackMode = sanitized.Macro.LastMacroPlaybackMode;
+        MacroRepeatCountText = Math.Max(1, sanitized.Macro.LastMacroRepeatCount).ToString();
+        RecordMouseInMacros = sanitized.Macro.RecordMouseInMacros;
+        ReplayMouseAtRecordedPosition = sanitized.Macro.ReplayMouseAtRecordedPosition;
+
+        SelectedMacro = !string.IsNullOrWhiteSpace(sanitized.Macro.LastSelectedMacroId)
+            ? SavedMacros.FirstOrDefault(m => m.Id == sanitized.Macro.LastSelectedMacroId) ?? SavedMacros.FirstOrDefault()
+            : SavedMacros.FirstOrDefault();
+
+        // Ensure every saved macro appears in the unified right-hand Favourites list.
+        foreach (var macro in SavedMacros)
+        {
+            if (Favourites.All(f => f.Kind != FavouriteKind.Macro || f.MacroId != macro.Id))
+            {
+                Favourites.Insert(0, FavouritePresetHelper.CreateMacroFavourite(
+                    macro.Name,
+                    macro,
+                    macro.DefaultPlaybackMode,
+                    macro.DefaultRepeatCount));
+            }
+        }
+
+        SelectedFavourite = null;
+        if (SelectedMacro is not null)
+        {
+            var matchingFav = Favourites.FirstOrDefault(f => f.Kind == FavouriteKind.Macro && f.MacroId == SelectedMacro.Id);
+            if (matchingFav is not null)
+            {
+                SelectedFavourite = matchingFav;
+                SelectedPresetDetails = PresetDetailFormatter.BuildDetails(matchingFav, SelectedMacro, _replayMouseAtRecordedPosition);
+            }
+            else
+            {
+                SelectedPresetDetails = PresetDetailFormatter.BuildMacroDetails(
+                    SelectedMacro.Name,
+                    SelectedMacro,
+                    _selectedPlaybackMode,
+                    Math.Max(1, ParseNonNegativeInt(_macroRepeatCountText)),
+                    _replayMouseAtRecordedPosition);
+            }
+        }
+        else
+        {
+            SelectedPresetDetails = null;
+        }
+
+        _draftEvents = null;
+        ValidationMessage = null;
+        NotifyFavouritesProperties();
+        NotifyMacroCollectionProperties();
+        NotifyRecordingProperties();
+        NotifyStatusProperties();
+    }
+
+    private PresetConfiguration CaptureCurrentUiToConfig() => new()
+    {
+        Keyboard = new KeyboardPresetConfig
+        {
+            TargetKey = _targetKey,
+            Minutes = ParseNonNegativeInt(_minutesText),
+            Seconds = ParseNonNegativeInt(_secondsText),
+            Milliseconds = ParseNonNegativeInt(_millisecondsText),
+            RandomOffsetEnabled = _randomOffsetEnabled,
+            RandomOffsetMs = ParseNonNegativeInt(_randomOffsetMsText),
+            HoldKey = _keyboardHoldMode
+        },
+        Mouse = new MousePresetConfig
+        {
+            MouseButton = _selectedMouseButtonOption.Button,
+            MouseClickType = _selectedMouseClickType,
+            Minutes = ParseNonNegativeInt(_mouseMinutesText),
+            Seconds = ParseNonNegativeInt(_mouseSecondsText),
+            Milliseconds = ParseNonNegativeInt(_mouseMillisecondsText),
+            RandomOffsetEnabled = _mouseRandomOffsetEnabled,
+            RandomOffsetMs = ParseNonNegativeInt(_mouseRandomOffsetMsText),
+            UseFixedPosition = _mouseUseFixedPosition,
+            FixedX = ParseSignedInt(_mouseFixedXText),
+            FixedY = ParseSignedInt(_mouseFixedYText)
+        },
+        Macro = new MacroPresetConfig
+        {
+            Macros = SavedMacros.ToList(),
+            LastSelectedMacroId = _selectedMacro?.Id,
+            LastMacroPlaybackMode = _selectedPlaybackMode,
+            LastMacroRepeatCount = Math.Max(1, ParseNonNegativeInt(_macroRepeatCountText)),
+            RecordMouseInMacros = _recordMouseInMacros,
+            ReplayMouseAtRecordedPosition = _replayMouseAtRecordedPosition
+        },
+        Favourites = Favourites.ToList(),
+        Focus = new FocusPresetConfig
+        {
+            OnlyWhenWindowFocused = _onlyWhenWindowFocused,
+            TargetWindowProcessName = _selectedWindow?.ProcessName ?? _savedTargetWindowProcessName
+        }
+    };
+
+    private void FlushActiveConfigFromUi()
+    {
+        if (_isHydrating)
+        {
+            return;
+        }
+
+        var captured = CaptureCurrentUiToConfig();
+        if (_activeSection == AppSection.General)
+        {
+            _generalConfig = captured;
+        }
+        else if (_activeProfile is not null)
+        {
+            _activeProfile.Configuration = captured;
+            _activeProfile.UpdatedUtc = DateTime.UtcNow;
+        }
+    }
+
+    private void SwitchSection(AppSection targetSection)
+    {
+        if (_activeSection == targetSection)
+        {
+            return;
+        }
+
+        StopAllActiveOperations();
+        FlushActiveConfigFromUi();
+        SaveSettingsNow();
+
+        _isHydrating = true;
+        try
+        {
+            ActiveSection = targetSection;
+
+            if (targetSection == AppSection.General)
+            {
+                HydrateUiFromConfig(_generalConfig);
+            }
+            else
+            {
+                RefreshRunningApps();
+                RefreshAvailableProfiles(autoSelectUnique: true);
+
+                if (_activeProfile is not null)
+                {
+                    HydrateUiFromConfig(_activeProfile.Configuration);
+                }
+            }
+        }
+        finally
+        {
+            _isHydrating = false;
+        }
+
+        RefreshShareCodePreview();
+        NotifyProfileContextProperties();
+        NotifyStatusProperties();
+    }
+
+    private void OnForegroundAppChanged(DetectedAppInfo? app)
+    {
+        _dispatcher.BeginInvoke(() =>
+        {
+            if (!_disposed)
+            {
+                ApplyDetectedApp(app, allowAutoSelect: _activeSection == AppSection.FocusedApps && !IsRunning && !_macroRecorder.IsRecording);
+            }
+        });
+    }
+
+    private void RefreshDetectedAppAndWindows()
+    {
+        var current = _applicationDetection.RefreshNow();
+        RefreshRunningApps();
+        RefreshOpenWindows();
+        ApplyDetectedApp(current, allowAutoSelect: _activeSection == AppSection.FocusedApps && !IsRunning && !_macroRecorder.IsRecording);
+    }
+
+    private void RefreshRunningApps()
+    {
+        var apps = _applicationDetection.GetRunningApplications();
+        RunningApps.Clear();
+        foreach (var app in apps)
+        {
+            RunningApps.Add(app);
+        }
+    }
+
+    private void SelectRunningAppManually(DetectedAppInfo? app)
+    {
+        if (app is null)
+        {
+            return;
+        }
+
+        ApplyDetectedApp(app, allowAutoSelect: _activeSection == AppSection.FocusedApps && !IsRunning && !_macroRecorder.IsRecording);
+    }
+
+    private void ApplyDetectedApp(DetectedAppInfo? app, bool allowAutoSelect)
+    {
+        DetectedApp = app;
+
+        if (app is null)
+        {
+            _detectedAppIconFileName = null;
+            DetectedAppIcon = null;
+        }
+        else
+        {
+            _detectedAppIconFileName = _iconService.EnsureNativeAppIconCached(app.ExecutablePath, app.WindowHandle);
+
+            var existingPlatform = FindExistingPlatform(app);
+            if (existingPlatform is not null && !string.IsNullOrWhiteSpace(_detectedAppIconFileName))
+            {
+                existingPlatform.CachedIconFileName = _detectedAppIconFileName;
+            }
+
+            DetectedAppIcon = _iconService.LoadDisplayIcon(_detectedAppIconFileName, null, false);
+        }
+
+        RefreshAvailableProfiles(autoSelectUnique: allowAutoSelect);
+    }
+
+    private void RefreshAvailableProfiles(bool autoSelectUnique)
+    {
+        var match = _profileManager.ResolveMatchesForApp(_detectedApp);
+        ProfileMatchBannerText = match.StatusMessage;
+
+        var items = new List<ProfileDisplayItem>();
+        if (_showAllProfiles || _detectedApp is null)
+        {
+            foreach (var profile in _profileManager.Profiles)
+            {
+                var assoc = match.MatchingAssociations.FirstOrDefault(a => a.ProfileId == profile.Id)
+                            ?? _profileManager.Associations.FirstOrDefault(a => a.ProfileId == profile.Id);
+                var platform = assoc is not null
+                    ? _profileManager.Platforms.FirstOrDefault(p => p.Id == assoc.PlatformId)
+                    : match.Platform;
+
+                items.Add(BuildDisplayItem(profile, assoc, platform));
+            }
+        }
+        else
+        {
+            foreach (var assoc in match.MatchingAssociations)
+            {
+                var profile = _profileManager.Profiles.FirstOrDefault(p => p.Id == assoc.ProfileId);
+                if (profile is null) continue;
+
+                var platform = _profileManager.Platforms.FirstOrDefault(p => p.Id == assoc.PlatformId) ?? match.Platform;
+                items.Add(BuildDisplayItem(profile, assoc, platform));
+            }
+
+            // Include an active session-only profile even if not yet linked to this platform.
+            if (_activeProfile is { IsSessionOnly: true } && items.All(i => i.Profile.Id != _activeProfile.Id))
+            {
+                items.Insert(0, BuildDisplayItem(_activeProfile, _activeAssociation, match.Platform));
+            }
+        }
+
+        _isUpdatingProfileSelection = true;
+        try
+        {
+            AvailableProfiles.Clear();
+            foreach (var item in items)
+            {
+                AvailableProfiles.Add(item);
+            }
+
+            ProfileDisplayItem? nextSelection = null;
+
+            if (autoSelectUnique && !string.IsNullOrWhiteSpace(match.RecommendedProfileId))
+            {
+                nextSelection = AvailableProfiles.FirstOrDefault(i => i.Profile.Id == match.RecommendedProfileId);
+            }
+            else if (autoSelectUnique &&
+                     match.Status is ProfileMatchStatus.AmbiguousMultipleProfiles or ProfileMatchStatus.MultiGameRequiresSelection or ProfileMatchStatus.NoProfilesForApp &&
+                     !_showAllProfiles)
+            {
+                // Ambiguous or multi-game platform: require explicit selection instead of loading a possibly wrong profile.
+                nextSelection = null;
+            }
+            else if (_activeProfile is not null)
+            {
+                nextSelection = AvailableProfiles.FirstOrDefault(i => i.Profile.Id == _activeProfile.Id);
+            }
+
+            if (!ReferenceEquals(_selectedProfileItem, nextSelection))
+            {
+                SetField(ref _selectedProfileItem, nextSelection, nameof(SelectedProfileItem));
+                if (_activeSection == AppSection.FocusedApps)
+                {
+                    ActivateProfileItem(nextSelection);
+                }
+                else
+                {
+                    _activeProfile = nextSelection?.Profile;
+                    _activeAssociation = nextSelection?.Association;
+                    RefreshShareCodePreview();
+                    NotifyProfileContextProperties();
+                }
+            }
+            else if (_activeSection == AppSection.FocusedApps && _activeProfile is not null)
+            {
+                RefreshShareCodePreview();
+                NotifyProfileContextProperties();
+            }
+        }
+        finally
+        {
+            _isUpdatingProfileSelection = false;
+        }
+    }
+
+    private ProfileDisplayItem BuildDisplayItem(
+        GameProfile profile,
+        ProfilePlatformAssociation? assoc,
+        PlatformDefinition? platform)
+    {
+        var linkedCount = _profileManager.GetLinkedPlatformCount(profile.Id);
+        var platformIcon = platform?.CachedIconFileName ?? _detectedAppIconFileName;
+        var useOverlay = assoc?.UsePlatformOverlay ?? false;
+        var compositeIcon = _iconService.LoadDisplayIcon(profile.Icon.CachedIconFileName, platformIcon, useOverlay);
+
+        var keyLabel = profile.Configuration.Keyboard.TargetKey?.DisplayName ?? "?";
+        var ms = IntervalCalculator.CalculateEffectiveIntervalMs(
+            profile.Configuration.Keyboard.Minutes,
+            profile.Configuration.Keyboard.Seconds,
+            profile.Configuration.Keyboard.Milliseconds);
+        var keyModeText = profile.Configuration.Keyboard.HoldKey ? "Hold" : $"{ms} ms";
+
+        return new ProfileDisplayItem
+        {
+            Profile = profile,
+            Association = assoc,
+            Platform = platform,
+            DisplayName = profile.Name,
+            Subtitle = $"Key {keyLabel} ({keyModeText}) • {profile.Configuration.Macro.Macros.Count} macros • {profile.Configuration.Favourites.Count} favs",
+            PlatformBadge = platform?.DisplayName ?? "Portable",
+            TitleRuleSummary = !string.IsNullOrWhiteSpace(assoc?.WindowTitleContains)
+                ? $"Title: \"{assoc.WindowTitleContains}\""
+                : string.Empty,
+            IsSessionOnly = profile.IsSessionOnly,
+            LinkedPlatformCount = linkedCount,
+            CompositeIcon = compositeIcon
+        };
+    }
+
+    private void ActivateProfileItem(ProfileDisplayItem? item)
+    {
+        if (IsRunning || _macroRecorder.IsRecording)
+        {
+            StopAllActiveOperations();
+        }
+
+        if (_activeSection == AppSection.FocusedApps)
+        {
+            FlushActiveConfigFromUi();
+        }
+
+        _activeProfile = item?.Profile;
+        _activeAssociation = item?.Association;
+
+        if (_activeAssociation is not null)
+        {
+            _activeAssociation.LastUsedUtc = DateTime.UtcNow;
+        }
+
+        if (_activeSection == AppSection.FocusedApps && _activeProfile is not null)
+        {
+            _isHydrating = true;
+            try
+            {
+                HydrateUiFromConfig(_activeProfile.Configuration);
+            }
+            finally
+            {
+                _isHydrating = false;
+            }
+        }
+
+        RefreshShareCodePreview();
+        NotifyProfileContextProperties();
+        NotifyStatusProperties();
+        SaveSettingsNow();
+    }
+
+    public void CompleteCreateProfile(
+        string name,
+        ProfileIconInfo icon,
+        string? windowTitleContains,
+        bool usePlatformOverlay,
+        string? notes)
+    {
+        var platform = _detectedApp is not null
+            ? _profileManager.GetOrRegisterPlatform(_detectedApp, _detectedAppIconFileName)
+            : null;
+
+        var created = _profileManager.CreateProfile(
+            name,
+            platform,
+            icon,
+            windowTitleContains,
+            usePlatformOverlay,
+            PresetConfiguration.CreateDefault(),
+            isSessionOnly: false,
+            notes: notes);
+
+        SwitchToProfileAfterMutation(created.Id);
+    }
+
+    public void CompleteEditActiveProfile(
+        string newName,
+        ProfileIconInfo newIcon,
+        string? windowTitleContains,
+        bool usePlatformOverlay,
+        string? notes)
+    {
+        if (_activeProfile is null)
+        {
+            return;
+        }
+
+        FlushActiveConfigFromUi();
+        _profileManager.UpdateProfileMetadata(_activeProfile.Id, newName, newIcon, notes);
+
+        if (_activeAssociation is not null)
+        {
+            _profileManager.UpdateAssociation(_activeAssociation.Id, windowTitleContains, usePlatformOverlay);
+        }
+        else if (_detectedApp is not null)
+        {
+            var platform = _profileManager.GetOrRegisterPlatform(_detectedApp, _detectedAppIconFileName);
+            _profileManager.LinkProfileToPlatform(_activeProfile.Id, platform, windowTitleContains, usePlatformOverlay);
+        }
+
+        SwitchToProfileAfterMutation(_activeProfile.Id);
+    }
+
+    public void CompleteLinkExistingProfile(
+        GameProfile existingProfile,
+        string? windowTitleContains,
+        bool usePlatformOverlay)
+    {
+        ArgumentNullException.ThrowIfNull(existingProfile);
+
+        if (_detectedApp is null)
+        {
+            return;
+        }
+
+        var platform = _profileManager.GetOrRegisterPlatform(_detectedApp, _detectedAppIconFileName);
+        _profileManager.LinkProfileToPlatform(existingProfile.Id, platform, windowTitleContains, usePlatformOverlay);
+
+        SwitchToProfileAfterMutation(existingProfile.Id);
+    }
+
+    public void ApplyOnlineSuggestion(OnlinePresetSuggestion suggestion)
+    {
+        ArgumentNullException.ThrowIfNull(suggestion);
+        if (!suggestion.HasApplicablePreset)
+        {
+            return;
+        }
+
+        StopAllActiveOperations();
+
+        _isHydrating = true;
+        try
+        {
+            if (suggestion.SuggestedKeyboard is not null)
+            {
+                var kb = suggestion.SuggestedKeyboard;
+                if (kb.TargetKey is not null)
+                {
+                    var check = KeyConflictValidator.ValidateCandidate(
+                        KeyAssignmentRole.TargetKey,
+                        kb.TargetKey,
+                        kb.TargetKey,
+                        _triggerHotkey,
+                        _emergencyStopHotkey);
+                    if (check.IsValid)
+                    {
+                        TargetKey = kb.TargetKey;
+                    }
+                }
+
+                MinutesText = Math.Max(0, kb.Minutes).ToString();
+                SecondsText = Math.Max(0, kb.Seconds).ToString();
+                MillisecondsText = Math.Max(IntervalCalculator.MinimumIntervalMs, kb.Milliseconds).ToString();
+                RandomOffsetEnabled = kb.RandomOffsetEnabled;
+                RandomOffsetMsText = Math.Max(0, kb.RandomOffsetMs).ToString();
+                ActiveMode = AppWorkMode.Spammer;
+            }
+
+            if (suggestion.SuggestedMouse is not null)
+            {
+                var m = suggestion.SuggestedMouse;
+                SelectedMouseButtonOption = MouseButtonLabels.All.FirstOrDefault(o => o.Button == m.MouseButton)
+                    ?? MouseButtonLabels.All[0];
+                SelectedMouseClickType = m.MouseClickType;
+                MouseMinutesText = Math.Max(0, m.Minutes).ToString();
+                MouseSecondsText = Math.Max(0, m.Seconds).ToString();
+                MouseMillisecondsText = Math.Max(IntervalCalculator.MinimumIntervalMs, m.Milliseconds).ToString();
+                MouseRandomOffsetEnabled = m.RandomOffsetEnabled;
+                MouseRandomOffsetMsText = Math.Max(0, m.RandomOffsetMs).ToString();
+                MouseUseFixedPosition = m.UseFixedPosition;
+                MouseFixedXText = m.FixedX.ToString();
+                MouseFixedYText = m.FixedY.ToString();
+                if (suggestion.SuggestedKeyboard is null)
+                {
+                    ActiveMode = AppWorkMode.MouseClicker;
+                }
+            }
+        }
+        finally
+        {
+            _isHydrating = false;
+        }
+
+        FlushActiveConfigFromUi();
+        RefreshAvailableProfiles(autoSelectUnique: false);
+        RefreshShareCodePreview();
+        NotifyStatusProperties();
+        SaveSettingsNow();
+    }
+
+    public void ApplyImportedProfile(GameProfile importedProfile, bool linkToDetectedApp, string? titleRule)
+    {
+        ArgumentNullException.ThrowIfNull(importedProfile);
+
+        PlatformDefinition? platform = null;
+        if (linkToDetectedApp && _detectedApp is not null)
+        {
+            platform = _profileManager.GetOrRegisterPlatform(_detectedApp, _detectedAppIconFileName);
+        }
+
+        var useOverlay = platform?.IsMultiGamePlatform ?? false;
+        var created = _profileManager.CreateProfile(
+            importedProfile.Name,
+            platform,
+            importedProfile.Icon,
+            titleRule,
+            useOverlay,
+            importedProfile.Configuration,
+            isSessionOnly: importedProfile.IsSessionOnly,
+            notes: importedProfile.Notes,
+            sourceAttribution: importedProfile.SourceAttribution);
+
+        if (_activeSection != AppSection.FocusedApps)
+        {
+            SwitchSection(AppSection.FocusedApps);
+        }
+
+        SwitchToProfileAfterMutation(created.Id);
+    }
+
+    private void ForkActiveProfile()
+    {
+        if (_activeProfile is null)
+        {
+            return;
+        }
+
+        var platform = _activeAssociation is not null
+            ? _profileManager.Platforms.FirstOrDefault(p => p.Id == _activeAssociation.PlatformId)
+            : (_detectedApp is not null ? _profileManager.GetOrRegisterPlatform(_detectedApp, _detectedAppIconFileName) : null);
+
+        if (platform is null)
+        {
+            return;
+        }
+
+        FlushActiveConfigFromUi();
+        var forked = _profileManager.ForkProfileForPlatform(_activeProfile.Id, platform);
+        SwitchToProfileAfterMutation(forked.Id);
+    }
+
+    private void SaveActiveSessionProfilePermanently()
+    {
+        if (_activeProfile is null || !_activeProfile.IsSessionOnly)
+        {
+            return;
+        }
+
+        FlushActiveConfigFromUi();
+        _profileManager.SaveSessionProfilePermanently(_activeProfile.Id);
+        SwitchToProfileAfterMutation(_activeProfile.Id);
+    }
+
+    private void DeleteActiveProfile()
+    {
+        if (_activeProfile is null)
+        {
+            return;
+        }
+
+        StopAllActiveOperations();
+        var targetId = _activeProfile.Id;
+        var linkedCount = _profileManager.GetLinkedPlatformCount(targetId);
+
+        if (linkedCount > 1 && _activeAssociation is not null && !_showAllProfiles)
+        {
+            _profileManager.UnlinkAssociation(_activeAssociation.Id);
+        }
+        else
+        {
+            _profileManager.DeleteProfile(targetId);
+        }
+
+        _activeProfile = null;
+        _activeAssociation = null;
+        RefreshAvailableProfiles(autoSelectUnique: false);
+        RefreshShareCodePreview();
+        NotifyProfileContextProperties();
+        SaveSettingsNow();
+    }
+
+    private void SwitchToProfileAfterMutation(string profileId)
+    {
+        RefreshAvailableProfiles(autoSelectUnique: false);
+        var match = AvailableProfiles.FirstOrDefault(i => i.Profile.Id == profileId);
+        if (match is null && !_showAllProfiles)
+        {
+            _showAllProfiles = true;
+            OnPropertyChanged(nameof(ShowAllProfiles));
+            RefreshAvailableProfiles(autoSelectUnique: false);
+            match = AvailableProfiles.FirstOrDefault(i => i.Profile.Id == profileId);
+        }
+
+        SelectedProfileItem = match;
+        RefreshShareCodePreview();
+        NotifyProfileContextProperties();
+        SaveSettingsNow();
+    }
+
+    private void RefreshShareCodePreview()
+    {
+        if (_activeProfile is null)
+        {
+            _activeShareCodeFull = string.Empty;
+            ActiveShareCodePreview = string.Empty;
+            ActiveShareCodeStatus = "Select a profile to generate an offline share code.";
+            OnPropertyChanged(nameof(CanShareActiveProfile));
+            return;
+        }
+
+        FlushActiveConfigFromUi();
+        var platformName = _selectedProfileItem?.Platform?.DisplayName ?? _detectedApp?.DisplayName;
+        var titleRule = _activeAssociation?.WindowTitleContains;
+        var shareIconBytes = _iconService.CreateShareIconPngBytes(_activeProfile.Icon.CachedIconFileName);
+
+        var encoded = _presetShareService.ExportProfile(_activeProfile, platformName, titleRule, shareIconBytes);
+        if (!encoded.Succeeded)
+        {
+            _activeShareCodeFull = string.Empty;
+            ActiveShareCodePreview = string.Empty;
+            ActiveShareCodeStatus = encoded.ErrorMessage ?? "Could not generate share code.";
+        }
+        else
+        {
+            _activeShareCodeFull = encoded.FullCode;
+            ActiveShareCodePreview = encoded.ShortPreview;
+            ActiveShareCodeStatus = encoded.IconOmittedDueToSize
+                ? "Offline code ready (icon omitted to stay compact)"
+                : "Offline code ready to share";
+        }
+
+        OnPropertyChanged(nameof(CanShareActiveProfile));
+    }
+
+    private void CopyActiveShareCode()
+    {
+        if (_activeProfile is null)
+        {
+            return;
+        }
+
+        FlushActiveConfigFromUi();
+        var platformName = _selectedProfileItem?.Platform?.DisplayName ?? _detectedApp?.DisplayName;
+        var titleRule = _activeAssociation?.WindowTitleContains;
+        var shareIconBytes = _iconService.CreateShareIconPngBytes(_activeProfile.Icon.CachedIconFileName);
+
+        var encoded = _presetShareService.ExportProfile(_activeProfile, platformName, titleRule, shareIconBytes);
+        if (!encoded.Succeeded || string.IsNullOrWhiteSpace(encoded.FullCode))
+        {
+            ValidationMessage = encoded.ErrorMessage ?? "Could not export preset code.";
+            return;
+        }
+
+        _activeShareCodeFull = encoded.FullCode;
+        ActiveShareCodePreview = encoded.ShortPreview;
+        ActiveShareCodeStatus = "Complete code copied to clipboard!";
+
+        try
+        {
+            System.Windows.Clipboard.SetText(encoded.FullCode);
+            ShareCodeCopied?.Invoke(_activeProfile.Name, encoded);
+        }
+        catch
+        {
+            ValidationMessage = "Unable to access Windows clipboard. Please try clicking Copy again.";
+        }
+    }
+
+    private PlatformDefinition? FindExistingPlatform(DetectedAppInfo app)
+        => _profileManager.Platforms.FirstOrDefault(p =>
+               !string.IsNullOrWhiteSpace(app.ExecutableName) &&
+               string.Equals(p.ExecutableName, app.ExecutableName, StringComparison.OrdinalIgnoreCase))
+           ?? _profileManager.Platforms.FirstOrDefault(p =>
+               string.Equals(p.ProcessName, app.ProcessName, StringComparison.OrdinalIgnoreCase));
+
+    private void NotifyProfileContextProperties()
+    {
+        OnPropertyChanged(nameof(HasSelectedProfile));
+        OnPropertyChanged(nameof(IsProfileWorkspaceVisible));
+        OnPropertyChanged(nameof(ActiveProfileContextText));
+        OnPropertyChanged(nameof(HasActiveProfileContext));
+        OnPropertyChanged(nameof(IsSelectedProfileSessionOnly));
+        OnPropertyChanged(nameof(IsSelectedProfileShared));
+        OnPropertyChanged(nameof(CanShareActiveProfile));
+        OnPropertyChanged(nameof(ActiveProfileNotes));
+        OnPropertyChanged(nameof(HasActiveProfileNotes));
     }
 
     private void BeginMousePositionPick()
@@ -1189,7 +2265,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             _randomOffsetEnabled,
             ParseNonNegativeInt(_randomOffsetMsText),
             _onlyWhenWindowFocused,
-            processName);
+            processName,
+            _keyboardHoldMode);
 
         Favourites.Insert(0, item);
         NewFavouriteName = string.Empty;
@@ -1277,6 +2354,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 _isHydrating = false;
             }
 
+            SelectedFavourite = item;
+            SelectedPresetDetails = PresetDetailFormatter.BuildDetails(item, targetMacro, _replayMouseAtRecordedPosition);
             NotifyStatusProperties();
             SaveSettingsNow();
             return;
@@ -1328,6 +2407,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                     MillisecondsText = item.Milliseconds.ToString();
                     RandomOffsetEnabled = item.RandomOffsetEnabled;
                     RandomOffsetMsText = item.RandomOffsetMs.ToString();
+                    KeyboardHoldMode = item.HoldKey;
                     OnlyWhenWindowFocused = item.OnlyWhenWindowFocused;
                     _savedTargetWindowProcessName = item.TargetWindowProcessName;
                     ApplyMatchedWindow(item.TargetWindowProcessName);
@@ -1339,6 +2419,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             _isHydrating = false;
         }
 
+        SelectedFavourite = item;
+        SelectedPresetDetails = PresetDetailFormatter.BuildDetails(item, null, _replayMouseAtRecordedPosition);
         ValidateFocusSelection();
         NotifyStatusProperties();
         SaveSettingsNow();
@@ -1356,6 +2438,47 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             string.Equals(w.ProcessName, processName, StringComparison.OrdinalIgnoreCase));
     }
 
+    public void CompleteRenameFavourite(FavouriteItem item, string newName)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+
+        var trimmed = newName?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            ValidationMessage = "Preset name cannot be empty.";
+            return;
+        }
+
+        ValidationMessage = null;
+        item.Name = trimmed;
+
+        if (item.Kind == FavouriteKind.Macro && !string.IsNullOrWhiteSpace(item.MacroId))
+        {
+            var macro = SavedMacros.FirstOrDefault(m => m.Id == item.MacroId);
+            if (macro is not null)
+            {
+                macro.Name = trimmed;
+                if (ReferenceEquals(_selectedMacro, macro))
+                {
+                    RenameMacroName = trimmed;
+                }
+            }
+
+            foreach (var linkedFav in Favourites.Where(f => f.Kind == FavouriteKind.Macro && f.MacroId == item.MacroId))
+            {
+                linkedFav.Name = trimmed;
+            }
+        }
+
+        if (ReferenceEquals(_selectedFavourite, item) && _selectedPresetDetails is not null)
+        {
+            SelectedPresetDetails = _selectedPresetDetails with { PresetName = trimmed };
+        }
+
+        NotifyStatusProperties();
+        SaveSettingsNow();
+    }
+
     private void DeleteFavourite(FavouriteItem? item)
     {
         if (item is null)
@@ -1365,8 +2488,68 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         if (Favourites.Remove(item))
         {
+            if (item.Kind == FavouriteKind.Macro && !string.IsNullOrWhiteSpace(item.MacroId))
+            {
+                var stillReferenced = Favourites.Any(f => f.Kind == FavouriteKind.Macro && f.MacroId == item.MacroId);
+                if (!stillReferenced)
+                {
+                    var macro = SavedMacros.FirstOrDefault(m => m.Id == item.MacroId);
+                    if (macro is not null)
+                    {
+                        if (_macroPlayback.IsPlaying && ReferenceEquals(_selectedMacro, macro))
+                        {
+                            _macroPlayback.Stop();
+                        }
+
+                        SavedMacros.Remove(macro);
+                        if (ReferenceEquals(_selectedMacro, macro))
+                        {
+                            SelectedMacro = SavedMacros.FirstOrDefault();
+                        }
+
+                        NotifyMacroCollectionProperties();
+                    }
+                }
+            }
+
+            if (ReferenceEquals(_selectedFavourite, item))
+            {
+                SelectedFavourite = null;
+                SelectedPresetDetails = null;
+                RefreshSelectedMacroDetailsIfApplicable();
+            }
+
             NotifyFavouritesProperties();
+            NotifyStatusProperties();
             SaveSettingsNow();
+        }
+    }
+
+    private void RefreshSelectedMacroDetailsIfApplicable()
+    {
+        if (_selectedFavourite is { Kind: FavouriteKind.Macro } fav && !string.IsNullOrWhiteSpace(fav.MacroId))
+        {
+            var macro = SavedMacros.FirstOrDefault(m => m.Id == fav.MacroId);
+            if (macro is not null)
+            {
+                SelectedPresetDetails = PresetDetailFormatter.BuildMacroDetails(
+                    fav.Name,
+                    macro,
+                    _selectedPlaybackMode,
+                    Math.Max(1, ParseNonNegativeInt(_macroRepeatCountText)),
+                    _replayMouseAtRecordedPosition);
+                return;
+            }
+        }
+
+        if (IsMacroMode && _selectedMacro is not null)
+        {
+            SelectedPresetDetails = PresetDetailFormatter.BuildMacroDetails(
+                _selectedMacro.Name,
+                _selectedMacro,
+                _selectedPlaybackMode,
+                Math.Max(1, ParseNonNegativeInt(_macroRepeatCountText)),
+                _replayMouseAtRecordedPosition);
         }
     }
 
@@ -1458,12 +2641,21 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         SavedMacros.Insert(0, macro);
         SelectedMacro = macro;
+        var macroFav = FavouritePresetHelper.CreateMacroFavourite(
+            macro.Name,
+            macro,
+            _selectedPlaybackMode,
+            Math.Max(1, ParseNonNegativeInt(_macroRepeatCountText)));
+        Favourites.Insert(0, macroFav);
+        SelectedFavourite = macroFav;
+        SelectedPresetDetails = PresetDetailFormatter.BuildDetails(macroFav, macro, _replayMouseAtRecordedPosition);
         _draftEvents = null;
         NewMacroName = string.Empty;
         ValidationMessage = null;
 
         NotifyRecordingProperties();
         NotifyMacroCollectionProperties();
+        NotifyFavouritesProperties();
         NotifyStatusProperties();
         SaveSettingsNow();
     }
@@ -1595,7 +2787,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
 
-        if (_onlyWhenWindowFocused && _selectedWindow is null)
+        var targetWindow = ResolveTargetWindowForExecution();
+        if (_onlyWhenWindowFocused && targetWindow is null)
         {
             ValidationMessage = "Select a target window or uncheck 'Only send when selected window is focused'.";
             return;
@@ -1616,7 +2809,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 _selectedPlaybackMode,
                 repeatCount,
                 _onlyWhenWindowFocused,
-                _selectedWindow,
+                targetWindow,
                 _replayMouseAtRecordedPosition);
 
             _macroPlayback.Start(playbackConfig);
@@ -1895,6 +3088,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             var snapshot = BuildAppSettingsSnapshot();
             _settingsStore.Save(snapshot);
+            if (_activeSection == AppSection.FocusedApps && _activeProfile is not null)
+            {
+                RefreshShareCodePreview();
+            }
         }
         catch
         {
@@ -1902,39 +3099,23 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private AppSettings BuildAppSettingsSnapshot() => new()
+    private AppSettings BuildAppSettingsSnapshot()
     {
-        SchemaVersion = 1,
-        TargetKey = _targetKey,
-        Minutes = ParseNonNegativeInt(_minutesText),
-        Seconds = ParseNonNegativeInt(_secondsText),
-        Milliseconds = ParseNonNegativeInt(_millisecondsText),
-        RandomOffsetEnabled = _randomOffsetEnabled,
-        RandomOffsetMs = ParseNonNegativeInt(_randomOffsetMsText),
-        MouseButton = _selectedMouseButtonOption.Button,
-        MouseClickType = _selectedMouseClickType,
-        MouseMinutes = ParseNonNegativeInt(_mouseMinutesText),
-        MouseSeconds = ParseNonNegativeInt(_mouseSecondsText),
-        MouseMilliseconds = ParseNonNegativeInt(_mouseMillisecondsText),
-        MouseRandomOffsetEnabled = _mouseRandomOffsetEnabled,
-        MouseRandomOffsetMs = ParseNonNegativeInt(_mouseRandomOffsetMsText),
-        MouseUseFixedPosition = _mouseUseFixedPosition,
-        MouseFixedX = ParseSignedInt(_mouseFixedXText),
-        MouseFixedY = ParseSignedInt(_mouseFixedYText),
-        TriggerHotkey = _triggerHotkey,
-        EmergencyStopHotkey = _emergencyStopHotkey,
-        OnlyWhenWindowFocused = _onlyWhenWindowFocused,
-        LastTargetWindowProcessName = _selectedWindow?.ProcessName ?? _savedTargetWindowProcessName,
-        SoundOnToggle = _soundOnToggle,
-        MinimizeToTray = _minimizeToTray,
-        Favourites = Favourites.ToList(),
-        Macros = SavedMacros.ToList(),
-        LastSelectedMacroId = _selectedMacro?.Id,
-        LastMacroPlaybackMode = _selectedPlaybackMode,
-        LastMacroRepeatCount = Math.Max(1, ParseNonNegativeInt(_macroRepeatCountText)),
-        RecordMouseInMacros = _recordMouseInMacros,
-        ReplayMouseAtRecordedPosition = _replayMouseAtRecordedPosition
-    };
+        FlushActiveConfigFromUi();
+
+        var settings = new AppSettings
+        {
+            SchemaVersion = 2,
+            TriggerHotkey = _triggerHotkey,
+            EmergencyStopHotkey = _emergencyStopHotkey,
+            SoundOnToggle = _soundOnToggle,
+            MinimizeToTray = _minimizeToTray
+        };
+
+        settings.ApplyGeneralConfiguration(_generalConfig);
+        _profileManager.WriteToSettings(settings);
+        return settings;
+    }
 
     private void PushLiveConfigIfRunning()
     {
@@ -1952,13 +3133,44 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    private WindowInfo? ResolveTargetWindowForExecution()
+    {
+        var titleRule = _activeSection == AppSection.FocusedApps
+            ? _activeAssociation?.WindowTitleContains
+            : null;
+
+        if (_selectedWindow is not null)
+        {
+            return string.IsNullOrWhiteSpace(titleRule)
+                ? _selectedWindow
+                : _selectedWindow with { RequiredTitleContains = titleRule };
+        }
+
+        if (_activeSection == AppSection.FocusedApps)
+        {
+            var platform = _selectedProfileItem?.Platform ?? ActiveDetectedPlatform;
+            if (platform is not null)
+            {
+                return new WindowInfo(IntPtr.Zero, platform.DisplayName, platform.ProcessName, 0, titleRule);
+            }
+
+            if (_detectedApp is not null)
+            {
+                return new WindowInfo(_detectedApp.WindowHandle, _detectedApp.DisplayName, _detectedApp.ProcessName, _detectedApp.ProcessId, titleRule);
+            }
+        }
+
+        return null;
+    }
+
     private SpamConfig BuildSpamConfig() => new(
         _targetKey,
         EffectiveIntervalMs,
         _randomOffsetEnabled,
         ParseNonNegativeInt(_randomOffsetMsText),
         _onlyWhenWindowFocused,
-        _selectedWindow);
+        ResolveTargetWindowForExecution(),
+        _keyboardHoldMode);
 
     private MouseSpamConfig BuildMouseSpamConfig() => new(
         _selectedMouseButtonOption.Button,
@@ -1970,11 +3182,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _mouseRandomOffsetEnabled,
         ParseNonNegativeInt(_mouseRandomOffsetMsText),
         _onlyWhenWindowFocused,
-        _selectedWindow);
+        ResolveTargetWindowForExecution());
 
     private void ValidateFocusSelection()
     {
-        if (_onlyWhenWindowFocused && _selectedWindow is null)
+        if (_onlyWhenWindowFocused && ResolveTargetWindowForExecution() is null)
         {
             ValidationMessage = "Focus filter enabled: select a target window from the list.";
         }
@@ -2115,7 +3327,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _keyboardHook.EmergencyStopPressed -= OnEmergencyStopHotkeyPressed;
         _keyboardHook.PhysicalKeyEvent -= OnPhysicalKeyEvent;
         _mouseHook.PhysicalMouseEvent -= OnPhysicalMouseEvent;
+        _applicationDetection.ForegroundAppChanged -= OnForegroundAppChanged;
 
+        _applicationDetection.Dispose();
         _spamEngine.Dispose();
         _mouseSpamEngine.Dispose();
         _macroPlayback.Dispose();

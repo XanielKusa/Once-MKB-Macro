@@ -88,7 +88,53 @@ public sealed class SettingsStoreService : ISettingsStoreService
         ArgumentNullException.ThrowIfNull(loaded);
 
         var defaults = AppSettings.CreateDefault();
-        var target = IsValidKey(loaded.TargetKey) ? loaded.TargetKey! : defaults.TargetKey!;
+        var rawGeneral = loaded.SchemaVersion >= 2 && loaded.General is not null
+            ? loaded.General
+            : new PresetConfiguration
+            {
+                Keyboard = new KeyboardPresetConfig
+                {
+                    TargetKey = loaded.TargetKey,
+                    Minutes = loaded.Minutes,
+                    Seconds = loaded.Seconds,
+                    Milliseconds = loaded.Milliseconds,
+                    RandomOffsetEnabled = loaded.RandomOffsetEnabled,
+                    RandomOffsetMs = loaded.RandomOffsetMs,
+                    HoldKey = loaded.KeyboardHoldMode
+                },
+                Mouse = new MousePresetConfig
+                {
+                    MouseButton = loaded.MouseButton,
+                    MouseClickType = loaded.MouseClickType,
+                    Minutes = loaded.MouseMinutes,
+                    Seconds = loaded.MouseSeconds,
+                    Milliseconds = loaded.MouseMilliseconds,
+                    RandomOffsetEnabled = loaded.MouseRandomOffsetEnabled,
+                    RandomOffsetMs = loaded.MouseRandomOffsetMs,
+                    UseFixedPosition = loaded.MouseUseFixedPosition,
+                    FixedX = loaded.MouseFixedX,
+                    FixedY = loaded.MouseFixedY
+                },
+                Macro = new MacroPresetConfig
+                {
+                    Macros = loaded.Macros ?? new List<MacroDefinition>(),
+                    LastSelectedMacroId = loaded.LastSelectedMacroId,
+                    LastMacroPlaybackMode = loaded.LastMacroPlaybackMode,
+                    LastMacroRepeatCount = loaded.LastMacroRepeatCount,
+                    RecordMouseInMacros = loaded.RecordMouseInMacros,
+                    ReplayMouseAtRecordedPosition = loaded.ReplayMouseAtRecordedPosition
+                },
+                Favourites = loaded.Favourites ?? new List<FavouriteItem>(),
+                Focus = new FocusPresetConfig
+                {
+                    OnlyWhenWindowFocused = loaded.OnlyWhenWindowFocused,
+                    TargetWindowProcessName = loaded.LastTargetWindowProcessName
+                }
+            };
+
+        var target = IsValidKey(rawGeneral.Keyboard?.TargetKey)
+            ? rawGeneral.Keyboard!.TargetKey!
+            : defaults.TargetKey!;
         var trigger = IsValidKey(loaded.TriggerHotkey) ? loaded.TriggerHotkey! : defaults.TriggerHotkey!;
         var emergency = IsValidKey(loaded.EmergencyStopHotkey) ? loaded.EmergencyStopHotkey! : defaults.EmergencyStopHotkey!;
 
@@ -120,7 +166,45 @@ public sealed class SettingsStoreService : ISettingsStoreService
                 trigger);
         }
 
-        var macros = (loaded.Macros ?? new List<MacroDefinition>())
+        var sanitizedGeneral = SanitizePresetConfiguration(rawGeneral, target);
+        var sanitizedPlatforms = SanitizePlatforms(loaded.Platforms);
+        var validPlatformIds = sanitizedPlatforms.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        var sanitizedProfiles = SanitizeProfiles(loaded.Profiles);
+        var validProfileIds = sanitizedProfiles.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        var sanitizedAssociations = SanitizeAssociations(loaded.PlatformAssociations, validProfileIds, validPlatformIds);
+
+        var result = new AppSettings
+        {
+            SchemaVersion = 2,
+            TriggerHotkey = trigger,
+            EmergencyStopHotkey = emergency,
+            SoundOnToggle = loaded.SoundOnToggle,
+            MinimizeToTray = loaded.MinimizeToTray,
+            Platforms = sanitizedPlatforms,
+            Profiles = sanitizedProfiles,
+            PlatformAssociations = sanitizedAssociations
+        };
+
+        result.ApplyGeneralConfiguration(sanitizedGeneral);
+        return result;
+    }
+
+    public static PresetConfiguration SanitizePresetConfiguration(
+        PresetConfiguration? source,
+        KeyBinding? fallbackTargetKey = null)
+    {
+        var defaults = PresetConfiguration.CreateDefault();
+        var raw = source ?? defaults;
+        var rawKeyboard = raw.Keyboard ?? defaults.Keyboard;
+        var rawMouse = raw.Mouse ?? defaults.Mouse;
+        var rawMacro = raw.Macro ?? defaults.Macro;
+        var rawFocus = raw.Focus ?? defaults.Focus;
+
+        var target = IsValidKey(rawKeyboard.TargetKey)
+            ? rawKeyboard.TargetKey!
+            : (fallbackTargetKey ?? KeyBindingFactory.DefaultTargetKey);
+
+        var macros = (rawMacro.Macros ?? new List<MacroDefinition>())
             .Where(m => m is not null &&
                         !string.IsNullOrWhiteSpace(m.Id) &&
                         !string.IsNullOrWhiteSpace(m.Name))
@@ -133,7 +217,7 @@ public sealed class SettingsStoreService : ISettingsStoreService
 
                 return new MacroDefinition
                 {
-                    Id = m.Id,
+                    Id = m.Id.Trim(),
                     Name = m.Name.Trim(),
                     Events = validEvents,
                     DefaultPlaybackMode = Enum.IsDefined(m.DefaultPlaybackMode)
@@ -148,22 +232,23 @@ public sealed class SettingsStoreService : ISettingsStoreService
 
         var validMacroIds = macros.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
 
-        var favourites = (loaded.Favourites ?? new List<FavouriteItem>())
+        var favourites = (raw.Favourites ?? new List<FavouriteItem>())
             .Where(f => f is not null &&
                         !string.IsNullOrWhiteSpace(f.Id) &&
                         !string.IsNullOrWhiteSpace(f.Name) &&
                         IsValidFavourite(f, validMacroIds))
             .Select(f => new FavouriteItem
             {
-                Id = f.Id,
+                Id = f.Id.Trim(),
                 Name = f.Name.Trim(),
-                Kind = f.Kind,
+                Kind = Enum.IsDefined(f.Kind) ? f.Kind : FavouriteKind.KeyOnly,
                 TargetKey = f.TargetKey,
                 Minutes = Math.Max(0, f.Minutes),
                 Seconds = Math.Max(0, f.Seconds),
                 Milliseconds = Math.Max(0, f.Milliseconds),
                 RandomOffsetEnabled = f.RandomOffsetEnabled,
                 RandomOffsetMs = Math.Max(0, f.RandomOffsetMs),
+                HoldKey = f.HoldKey,
                 OnlyWhenWindowFocused = f.OnlyWhenWindowFocused,
                 TargetWindowProcessName = string.IsNullOrWhiteSpace(f.TargetWindowProcessName)
                     ? null
@@ -174,54 +259,218 @@ public sealed class SettingsStoreService : ISettingsStoreService
                 FixedMouseX = f.FixedMouseX,
                 FixedMouseY = f.FixedMouseY,
                 MacroId = f.MacroId,
-                MacroPlaybackMode = f.MacroPlaybackMode,
+                MacroPlaybackMode = f.MacroPlaybackMode.HasValue && Enum.IsDefined(f.MacroPlaybackMode.Value)
+                    ? f.MacroPlaybackMode
+                    : null,
                 MacroRepeatCount = f.MacroRepeatCount.HasValue ? Math.Max(1, f.MacroRepeatCount.Value) : null,
                 MacroSummary = f.MacroSummary
             })
             .ToList();
 
-        var selectedMacroId = !string.IsNullOrWhiteSpace(loaded.LastSelectedMacroId) &&
-                              validMacroIds.Contains(loaded.LastSelectedMacroId)
-            ? loaded.LastSelectedMacroId
+        var selectedMacroId = !string.IsNullOrWhiteSpace(rawMacro.LastSelectedMacroId) &&
+                              validMacroIds.Contains(rawMacro.LastSelectedMacroId)
+            ? rawMacro.LastSelectedMacroId
             : macros.FirstOrDefault()?.Id;
 
-        return new AppSettings
+        return new PresetConfiguration
         {
-            SchemaVersion = loaded.SchemaVersion <= 0 ? 1 : loaded.SchemaVersion,
-            TargetKey = target,
-            Minutes = Math.Max(0, loaded.Minutes),
-            Seconds = Math.Max(0, loaded.Seconds),
-            Milliseconds = Math.Max(0, loaded.Milliseconds),
-            RandomOffsetEnabled = loaded.RandomOffsetEnabled,
-            RandomOffsetMs = Math.Max(0, loaded.RandomOffsetMs),
-            MouseButton = Enum.IsDefined(loaded.MouseButton) ? loaded.MouseButton : MouseButtonKind.Left,
-            MouseClickType = Enum.IsDefined(loaded.MouseClickType) ? loaded.MouseClickType : MouseClickType.Single,
-            MouseMinutes = Math.Max(0, loaded.MouseMinutes),
-            MouseSeconds = Math.Max(0, loaded.MouseSeconds),
-            MouseMilliseconds = Math.Max(0, loaded.MouseMilliseconds),
-            MouseRandomOffsetEnabled = loaded.MouseRandomOffsetEnabled,
-            MouseRandomOffsetMs = Math.Max(0, loaded.MouseRandomOffsetMs),
-            MouseUseFixedPosition = loaded.MouseUseFixedPosition,
-            MouseFixedX = loaded.MouseFixedX,
-            MouseFixedY = loaded.MouseFixedY,
-            TriggerHotkey = trigger,
-            EmergencyStopHotkey = emergency,
-            OnlyWhenWindowFocused = loaded.OnlyWhenWindowFocused,
-            LastTargetWindowProcessName = string.IsNullOrWhiteSpace(loaded.LastTargetWindowProcessName)
-                ? null
-                : loaded.LastTargetWindowProcessName.Trim(),
-            SoundOnToggle = loaded.SoundOnToggle,
-            MinimizeToTray = loaded.MinimizeToTray,
+            Keyboard = new KeyboardPresetConfig
+            {
+                TargetKey = target,
+                Minutes = Math.Max(0, rawKeyboard.Minutes),
+                Seconds = Math.Max(0, rawKeyboard.Seconds),
+                Milliseconds = Math.Max(0, rawKeyboard.Milliseconds),
+                RandomOffsetEnabled = rawKeyboard.RandomOffsetEnabled,
+                RandomOffsetMs = Math.Max(0, rawKeyboard.RandomOffsetMs),
+                HoldKey = rawKeyboard.HoldKey
+            },
+            Mouse = new MousePresetConfig
+            {
+                MouseButton = Enum.IsDefined(rawMouse.MouseButton) ? rawMouse.MouseButton : MouseButtonKind.Left,
+                MouseClickType = Enum.IsDefined(rawMouse.MouseClickType) ? rawMouse.MouseClickType : MouseClickType.Single,
+                Minutes = Math.Max(0, rawMouse.Minutes),
+                Seconds = Math.Max(0, rawMouse.Seconds),
+                Milliseconds = Math.Max(0, rawMouse.Milliseconds),
+                RandomOffsetEnabled = rawMouse.RandomOffsetEnabled,
+                RandomOffsetMs = Math.Max(0, rawMouse.RandomOffsetMs),
+                UseFixedPosition = rawMouse.UseFixedPosition,
+                FixedX = rawMouse.FixedX,
+                FixedY = rawMouse.FixedY
+            },
+            Macro = new MacroPresetConfig
+            {
+                Macros = macros,
+                LastSelectedMacroId = selectedMacroId,
+                LastMacroPlaybackMode = Enum.IsDefined(rawMacro.LastMacroPlaybackMode)
+                    ? rawMacro.LastMacroPlaybackMode
+                    : MacroPlaybackMode.Once,
+                LastMacroRepeatCount = Math.Max(1, rawMacro.LastMacroRepeatCount),
+                RecordMouseInMacros = rawMacro.RecordMouseInMacros,
+                ReplayMouseAtRecordedPosition = rawMacro.ReplayMouseAtRecordedPosition
+            },
             Favourites = favourites,
-            Macros = macros,
-            LastSelectedMacroId = selectedMacroId,
-            LastMacroPlaybackMode = Enum.IsDefined(loaded.LastMacroPlaybackMode)
-                ? loaded.LastMacroPlaybackMode
-                : MacroPlaybackMode.Once,
-            LastMacroRepeatCount = Math.Max(1, loaded.LastMacroRepeatCount),
-            RecordMouseInMacros = loaded.RecordMouseInMacros,
-            ReplayMouseAtRecordedPosition = loaded.ReplayMouseAtRecordedPosition
+            Focus = new FocusPresetConfig
+            {
+                OnlyWhenWindowFocused = rawFocus.OnlyWhenWindowFocused,
+                TargetWindowProcessName = string.IsNullOrWhiteSpace(rawFocus.TargetWindowProcessName)
+                    ? null
+                    : rawFocus.TargetWindowProcessName.Trim()
+            }
         };
+    }
+
+    private static List<PlatformDefinition> SanitizePlatforms(IEnumerable<PlatformDefinition>? rawPlatforms)
+    {
+        var seenIds = new HashSet<string>(StringComparer.Ordinal);
+        var results = new List<PlatformDefinition>();
+
+        foreach (var p in rawPlatforms ?? Enumerable.Empty<PlatformDefinition>())
+        {
+            if (p is null || string.IsNullOrWhiteSpace(p.Id) || string.IsNullOrWhiteSpace(p.ProcessName))
+            {
+                continue;
+            }
+
+            var id = p.Id.Trim();
+            if (!seenIds.Add(id))
+            {
+                continue;
+            }
+
+            var processName = p.ProcessName.Trim();
+            var exeName = string.IsNullOrWhiteSpace(p.ExecutableName)
+                ? $"{processName}.exe"
+                : p.ExecutableName.Trim();
+
+            results.Add(new PlatformDefinition
+            {
+                Id = id,
+                ProcessName = processName,
+                ExecutableName = exeName,
+                ExecutablePath = string.IsNullOrWhiteSpace(p.ExecutablePath) ? null : p.ExecutablePath.Trim(),
+                DisplayName = string.IsNullOrWhiteSpace(p.DisplayName) ? processName : p.DisplayName.Trim(),
+                IsMultiGamePlatform = p.IsMultiGamePlatform ||
+                                      ApplicationMetadataResolver.IsMultiGamePlatform(processName, exeName, p.DisplayName),
+                CachedIconFileName = SanitizeCachedFileName(p.CachedIconFileName)
+            });
+        }
+
+        return results;
+    }
+
+    private static List<GameProfile> SanitizeProfiles(IEnumerable<GameProfile>? rawProfiles)
+    {
+        var seenIds = new HashSet<string>(StringComparer.Ordinal);
+        var results = new List<GameProfile>();
+
+        foreach (var p in rawProfiles ?? Enumerable.Empty<GameProfile>())
+        {
+            if (p is null || string.IsNullOrWhiteSpace(p.Id) || string.IsNullOrWhiteSpace(p.Name))
+            {
+                continue;
+            }
+
+            var id = p.Id.Trim();
+            if (!seenIds.Add(id))
+            {
+                continue;
+            }
+
+            var icon = p.Icon ?? new ProfileIconInfo();
+            var cachedName = SanitizeCachedFileName(icon.CachedIconFileName);
+            var sourceKind = Enum.IsDefined(icon.SourceKind) ? icon.SourceKind : ProfileIconSourceKind.None;
+            if (cachedName is null && sourceKind != ProfileIconSourceKind.None)
+            {
+                sourceKind = ProfileIconSourceKind.None;
+            }
+
+            results.Add(new GameProfile
+            {
+                Id = id,
+                Name = p.Name.Trim(),
+                Icon = new ProfileIconInfo
+                {
+                    SourceKind = sourceKind,
+                    CachedIconFileName = cachedName,
+                    OriginalSourceUrl = string.IsNullOrWhiteSpace(icon.OriginalSourceUrl)
+                        ? null
+                        : icon.OriginalSourceUrl.Trim()
+                },
+                Configuration = SanitizePresetConfiguration(p.Configuration),
+                Notes = string.IsNullOrWhiteSpace(p.Notes) ? null : p.Notes.Trim(),
+                SourceAttribution = string.IsNullOrWhiteSpace(p.SourceAttribution) ? null : p.SourceAttribution.Trim(),
+                CreatedUtc = p.CreatedUtc == default ? DateTime.UtcNow : p.CreatedUtc,
+                UpdatedUtc = p.UpdatedUtc == default ? DateTime.UtcNow : p.UpdatedUtc,
+                IsSessionOnly = false
+            });
+        }
+
+        return results;
+    }
+
+    private static List<ProfilePlatformAssociation> SanitizeAssociations(
+        IEnumerable<ProfilePlatformAssociation>? rawAssociations,
+        HashSet<string> validProfileIds,
+        HashSet<string> validPlatformIds)
+    {
+        var seenIds = new HashSet<string>(StringComparer.Ordinal);
+        var seenComposite = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var results = new List<ProfilePlatformAssociation>();
+
+        foreach (var a in rawAssociations ?? Enumerable.Empty<ProfilePlatformAssociation>())
+        {
+            if (a is null ||
+                string.IsNullOrWhiteSpace(a.ProfileId) ||
+                string.IsNullOrWhiteSpace(a.PlatformId))
+            {
+                continue;
+            }
+
+            var profileId = a.ProfileId.Trim();
+            var platformId = a.PlatformId.Trim();
+            if (!validProfileIds.Contains(profileId) || !validPlatformIds.Contains(platformId))
+            {
+                continue;
+            }
+
+            var titleRule = string.IsNullOrWhiteSpace(a.WindowTitleContains) ? null : a.WindowTitleContains.Trim();
+            var compositeKey = $"{profileId}|{platformId}|{titleRule ?? string.Empty}";
+            if (!seenComposite.Add(compositeKey))
+            {
+                continue;
+            }
+
+            var id = string.IsNullOrWhiteSpace(a.Id) ? Guid.NewGuid().ToString("N") : a.Id.Trim();
+            if (!seenIds.Add(id))
+            {
+                id = Guid.NewGuid().ToString("N");
+                seenIds.Add(id);
+            }
+
+            results.Add(new ProfilePlatformAssociation
+            {
+                Id = id,
+                ProfileId = profileId,
+                PlatformId = platformId,
+                WindowTitleContains = titleRule,
+                UsePlatformOverlay = a.UsePlatformOverlay,
+                CreatedUtc = a.CreatedUtc == default ? DateTime.UtcNow : a.CreatedUtc,
+                LastUsedUtc = a.LastUsedUtc == default ? DateTime.UtcNow : a.LastUsedUtc
+            });
+        }
+
+        return results;
+    }
+
+    private static string? SanitizeCachedFileName(string? fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName))
+        {
+            return null;
+        }
+
+        var trimmed = Path.GetFileName(fileName.Trim());
+        return string.IsNullOrWhiteSpace(trimmed) ? null : trimmed;
     }
 
     private static bool IsValidMacroEvent(MacroEvent? ev)

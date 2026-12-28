@@ -1,0 +1,153 @@
+<Window x:Class="OnceMKBMacro.ImportPresetWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Import Shared Preset Code — Once MKB Macro"
+        Icon="pack://application:,,,/Assets/app.ico"
+        Width="560"
+        Height="520"
+        MinWidth="500"
+        MinHeight="460"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource AppBgBrush}">
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Paste Code Card -->
+        <Border Grid.Row="0" Style="{StaticResource CardStyle}">
+            <StackPanel>
+                <TextBlock Text="PASTE PRESET SHARE CODE (OFFLINE)" FontSize="11" FontWeight="Bold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,6"/>
+                <TextBlock Text="Paste a self-contained OMKB1: sharing code below. No internet connection is required."
+                           FontSize="11"
+                           Foreground="{StaticResource SecondaryTextBrush}"
+                           Margin="0,0,0,8"/>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="8"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBox Grid.Column="0"
+                             Text="{Binding RawCode, UpdateSourceTrigger=PropertyChanged}"
+                             Height="56"
+                             TextWrapping="Wrap"
+                             AcceptsReturn="False"
+                             VerticalContentAlignment="Top"
+                             Padding="8,6"/>
+
+                    <Button Grid.Column="2"
+                            Content="Decode &amp; Preview"
+                            Command="{Binding DecodeCodeCommand}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            VerticalAlignment="Top"
+                            Height="34"/>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Error Banner -->
+        <Border Grid.Row="1"
+                Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}"
+                Background="#3B1A20"
+                BorderBrush="#EF4444"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="10,8"
+                Margin="0,0,0,10">
+            <TextBlock Text="{Binding ErrorMessage}" Foreground="#FCA5A5" FontSize="12" TextWrapping="Wrap"/>
+        </Border>
+
+        <!-- Decoded Preset Preview -->
+        <Border Grid.Row="2"
+                Style="{StaticResource CardStyle}"
+                Margin="0"
+                Visibility="{Binding HasPreview, Converter={StaticResource BoolToVis}}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock Text="IMPORT PREVIEW" FontSize="11" FontWeight="Bold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,8"/>
+
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Border Width="48" Height="48" CornerRadius="8" Background="#121620" BorderBrush="#334155" BorderThickness="1">
+                            <Image Source="{Binding PreviewIcon}" Width="38" Height="38" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        </Border>
+
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Profile name:" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,3"/>
+                            <TextBox Text="{Binding EditableProfileName, UpdateSourceTrigger=PropertyChanged}" MaxLength="80"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Background="#121620" BorderBrush="#273044" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="{Binding KeyboardSummary}" FontSize="12" Margin="0,0,0,3"/>
+                            <TextBlock Text="{Binding MouseSummary}" FontSize="12" Margin="0,0,0,3"/>
+                            <TextBlock Text="{Binding MacroAndFavouritesSummary}" FontSize="12" Margin="0,0,0,3"/>
+                            <TextBlock Text="{Binding SuggestedPlatformHint}" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel Visibility="{Binding HasDetectedApp, Converter={StaticResource BoolToVis}}">
+                        <CheckBox IsChecked="{Binding LinkToDetectedApp}"
+                                  Content="{Binding LinkDetectedAppLabel}"
+                                  Margin="0,0,0,6"/>
+                        <TextBlock Text="Optional window title rule:" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,3"/>
+                        <TextBox Text="{Binding WindowTitleRule, UpdateSourceTrigger=PropertyChanged}"
+                                 IsEnabled="{Binding LinkToDetectedApp}"
+                                 MaxLength="100"/>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- Action Choices -->
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="Cancel"
+                    Click="Cancel_Click"
+                    Style="{StaticResource SecondaryButtonStyle}"
+                    MinWidth="84"
+                    Margin="0,0,8,0"/>
+            <Button Content="Import for This Session"
+                    Click="ImportSessionOnly_Click"
+                    IsEnabled="{Binding HasPreview}"
+                    Style="{StaticResource SecondaryButtonStyle}"
+                    MinWidth="148"
+                    Margin="0,0,8,0"/>
+            <Button Content="Import and Save"
+                    Click="ImportAndSave_Click"
+                    IsEnabled="{Binding HasPreview}"
+                    MinWidth="130"
+                    Height="34"
+                    Cursor="Hand"
+                    FontWeight="Bold"
+                    Foreground="White">
+                <Button.Style>
+                    <Style TargetType="Button">
+                        <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="Button">
+                                    <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="14,6">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Button.Style>
+            </Button>
+        </StackPanel>
+    </Grid>
+</Window>

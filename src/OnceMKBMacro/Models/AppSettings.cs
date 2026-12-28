@@ -16,6 +16,7 @@ public sealed class AppSettings
     public int Milliseconds { get; set; } = 100;
     public bool RandomOffsetEnabled { get; set; }
     public int RandomOffsetMs { get; set; } = 15;
+    public bool KeyboardHoldMode { get; set; }
 
     // Separate Mouse Auto Clicker settings
     public MouseButtonKind MouseButton { get; set; } = MouseButtonKind.Left;
@@ -46,15 +47,109 @@ public sealed class AppSettings
     public bool RecordMouseInMacros { get; set; } = true;
     public bool ReplayMouseAtRecordedPosition { get; set; }
 
+    // Schema v2: Structured General preset + Focused Apps platforms, reusable game profiles, and associations
+    public PresetConfiguration? General { get; set; }
+    public List<PlatformDefinition> Platforms { get; set; } = new();
+    public List<GameProfile> Profiles { get; set; } = new();
+    public List<ProfilePlatformAssociation> PlatformAssociations { get; set; } = new();
+
+    public PresetConfiguration ExtractGeneralConfiguration()
+    {
+        if (General is not null)
+        {
+            return General.Clone();
+        }
+
+        return new PresetConfiguration
+        {
+            Keyboard = new KeyboardPresetConfig
+            {
+                TargetKey = TargetKey,
+                Minutes = Minutes,
+                Seconds = Seconds,
+                Milliseconds = Milliseconds,
+                RandomOffsetEnabled = RandomOffsetEnabled,
+                RandomOffsetMs = RandomOffsetMs,
+                HoldKey = KeyboardHoldMode
+            },
+            Mouse = new MousePresetConfig
+            {
+                MouseButton = MouseButton,
+                MouseClickType = MouseClickType,
+                Minutes = MouseMinutes,
+                Seconds = MouseSeconds,
+                Milliseconds = MouseMilliseconds,
+                RandomOffsetEnabled = MouseRandomOffsetEnabled,
+                RandomOffsetMs = MouseRandomOffsetMs,
+                UseFixedPosition = MouseUseFixedPosition,
+                FixedX = MouseFixedX,
+                FixedY = MouseFixedY
+            },
+            Macro = new MacroPresetConfig
+            {
+                Macros = Macros?.ToList() ?? new List<MacroDefinition>(),
+                LastSelectedMacroId = LastSelectedMacroId,
+                LastMacroPlaybackMode = LastMacroPlaybackMode,
+                LastMacroRepeatCount = LastMacroRepeatCount,
+                RecordMouseInMacros = RecordMouseInMacros,
+                ReplayMouseAtRecordedPosition = ReplayMouseAtRecordedPosition
+            },
+            Favourites = Favourites?.ToList() ?? new List<FavouriteItem>(),
+            Focus = new FocusPresetConfig
+            {
+                OnlyWhenWindowFocused = OnlyWhenWindowFocused,
+                TargetWindowProcessName = LastTargetWindowProcessName
+            }
+        };
+    }
+
+    public void ApplyGeneralConfiguration(PresetConfiguration config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        var cloned = config.Clone();
+        General = cloned;
+
+        TargetKey = cloned.Keyboard.TargetKey;
+        Minutes = cloned.Keyboard.Minutes;
+        Seconds = cloned.Keyboard.Seconds;
+        Milliseconds = cloned.Keyboard.Milliseconds;
+        RandomOffsetEnabled = cloned.Keyboard.RandomOffsetEnabled;
+        RandomOffsetMs = cloned.Keyboard.RandomOffsetMs;
+        KeyboardHoldMode = cloned.Keyboard.HoldKey;
+
+        MouseButton = cloned.Mouse.MouseButton;
+        MouseClickType = cloned.Mouse.MouseClickType;
+        MouseMinutes = cloned.Mouse.Minutes;
+        MouseSeconds = cloned.Mouse.Seconds;
+        MouseMilliseconds = cloned.Mouse.Milliseconds;
+        MouseRandomOffsetEnabled = cloned.Mouse.RandomOffsetEnabled;
+        MouseRandomOffsetMs = cloned.Mouse.RandomOffsetMs;
+        MouseUseFixedPosition = cloned.Mouse.UseFixedPosition;
+        MouseFixedX = cloned.Mouse.FixedX;
+        MouseFixedY = cloned.Mouse.FixedY;
+
+        Macros = cloned.Macro.Macros;
+        LastSelectedMacroId = cloned.Macro.LastSelectedMacroId;
+        LastMacroPlaybackMode = cloned.Macro.LastMacroPlaybackMode;
+        LastMacroRepeatCount = cloned.Macro.LastMacroRepeatCount;
+        RecordMouseInMacros = cloned.Macro.RecordMouseInMacros;
+        ReplayMouseAtRecordedPosition = cloned.Macro.ReplayMouseAtRecordedPosition;
+
+        Favourites = cloned.Favourites;
+        OnlyWhenWindowFocused = cloned.Focus.OnlyWhenWindowFocused;
+        LastTargetWindowProcessName = cloned.Focus.TargetWindowProcessName;
+    }
+
     public static AppSettings CreateDefault() => new()
     {
-        SchemaVersion = 1,
+        SchemaVersion = 2,
         TargetKey = KeyBindingFactory.DefaultTargetKey,
         Minutes = 0,
         Seconds = 0,
         Milliseconds = 100,
         RandomOffsetEnabled = false,
         RandomOffsetMs = 15,
+        KeyboardHoldMode = false,
         MouseButton = MouseButtonKind.Left,
         MouseClickType = MouseClickType.Single,
         MouseMinutes = 0,
@@ -77,6 +172,9 @@ public sealed class AppSettings
         LastMacroPlaybackMode = MacroPlaybackMode.Once,
         LastMacroRepeatCount = 3,
         RecordMouseInMacros = true,
-        ReplayMouseAtRecordedPosition = false
+        ReplayMouseAtRecordedPosition = false,
+        Platforms = new List<PlatformDefinition>(),
+        Profiles = new List<GameProfile>(),
+        PlatformAssociations = new List<ProfilePlatformAssociation>()
     };
 }

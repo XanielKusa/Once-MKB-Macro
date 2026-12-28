@@ -18,6 +18,8 @@ var tests = new (string Name, Func<Task> Run)[]
 
     ("SpamEngineService.StartAndStopSendsPairedEvents", () => new SpamEngineServiceTests().StartAndStop_SendsPairedKeyEventsAndReleasesHeldKeys()),
     ("SpamEngineService.FocusGatingPausesAndResumes", () => new SpamEngineServiceTests().FocusGating_PausesSendingWhenTargetWindowNotFocusedAndResumesWhenFocused()),
+    ("SpamEngineService.HoldModeSendsSingleKeyDownAndReleases", () => new SpamEngineServiceTests().HoldMode_SendsSingleKeyDownAndReleasesOnStop()),
+    ("SpamEngineService.HoldModeFocusGatingReleasesAndReHolds", () => new SpamEngineServiceTests().HoldMode_FocusGating_ReleasesOnFocusLossAndReHoldsOnFocusRegain()),
 
     ("SettingsStoreService.RoundTripsSettingsAndFavourites", () => { new SettingsStoreServiceTests().SaveAndLoad_RoundTripsAllSettingsAndFavourites(); return Task.CompletedTask; }),
     ("SettingsStoreService.MissingFileReturnsDefaults", () => { new SettingsStoreServiceTests().Load_WhenFileMissing_ReturnsValidDefaults(); return Task.CompletedTask; }),
@@ -28,6 +30,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("FavouritePreset.RejectsTriggerConflict", () => { new FavouritePresetTests().ValidateFavouriteLoad_RejectsTriggerConflict(); return Task.CompletedTask; }),
     ("FavouritePreset.AcceptsValidKeyFavourite", () => { new FavouritePresetTests().ValidateFavouriteLoad_AcceptsValidKeyFavourite(); return Task.CompletedTask; }),
     ("FavouritePreset.MousePresetSummaryAndValidation", () => { new FavouritePresetTests().CreateMousePreset_GeneratesReadableSummaryAndValidates(); return Task.CompletedTask; }),
+    ("FavouritePreset.HoldPresetsGenerateReadableSummaries", () => { new FavouritePresetTests().HoldPresets_GenerateReadableHoldSummaries(); return Task.CompletedTask; }),
 
     ("MacroRecorder.RecordsPairedDownUpWithDelays", () => { new MacroRecorderServiceTests().RecordPhysicalKey_RecordsPairedDownUpWithDelays(); return Task.CompletedTask; }),
     ("MacroRecorder.SuppressesAutoRepeatAndOrphanUps", () => { new MacroRecorderServiceTests().RecordPhysicalKey_SuppressesAutoRepeatDownsAndOrphanUps(); return Task.CompletedTask; }),
@@ -44,12 +47,46 @@ var tests = new (string Name, Func<Task> Run)[]
     ("MouseSpamEngine.DoubleClickSendsTwoPairs", () => new MouseSpamEngineServiceTests().DoubleClick_SendsTwoClickPairsPerCycle()),
     ("MouseSpamEngine.FixedPositionMovesBeforeClick", () => new MouseSpamEngineServiceTests().FixedPosition_MovesCursorBeforeClicking()),
     ("MouseSpamEngine.FocusGatingPausesUntilFocused", () => new MouseSpamEngineServiceTests().FocusGating_PausesMouseClickingUntilFocused()),
+    ("MouseSpamEngine.HoldModeSendsSingleMouseDownAndReleases", () => new MouseSpamEngineServiceTests().HoldMode_MovesCursorIfFixed_SendsSingleMouseDownAndReleasesOnStop()),
+    ("MouseSpamEngine.HoldModeFocusGatingReleasesAndReHolds", () => new MouseSpamEngineServiceTests().HoldMode_FocusGating_ReleasesOnFocusLossAndReHoldsOnFocusRegain()),
 
     ("ChangelogService.ParsesNewestFirstAndSkipsDrafts", () => new ChangelogServiceTests().FetchReleasesAsync_ParsesNewestFirstAndSkipsDrafts()),
     ("ChangelogService.EmptyArrayReturnsEmptySuccess", () => new ChangelogServiceTests().FetchReleasesAsync_WhenEmptyArray_ReturnsEmptySuccess()),
     ("ChangelogService.NetworkFailureReturnsFriendlyError", () => new ChangelogServiceTests().FetchReleasesAsync_WhenNetworkFails_ReturnsFriendlyError()),
     ("ChangelogService.RateLimitReturnsFriendlyError", () => new ChangelogServiceTests().FetchReleasesAsync_WhenRateLimited_ReturnsFriendlyError()),
-    ("ChangelogService.ParsesMarkdownSections", () => { new ChangelogServiceTests().ParseMarkdownSections_ExtractsCategorizedBullets(); return Task.CompletedTask; })
+    ("ChangelogService.ParsesMarkdownSections", () => { new ChangelogServiceTests().ParseMarkdownSections_ExtractsCategorizedBullets(); return Task.CompletedTask; }),
+
+    ("SettingsStoreService.MigratesSchemaV1ToV2", () => { new SettingsStoreServiceTests().SchemaV1_MigratesToV2_PreservingGeneralSettingsAndPopulatingProfileCollections(); return Task.CompletedTask; }),
+    ("SettingsStoreService.RoundTripsV2ProfilesAndAssociations", () => { new SettingsStoreServiceTests().SaveAndLoad_RoundTripsV2PlatformsProfilesAndAssociations(); return Task.CompletedTask; }),
+    ("SettingsStoreService.RoundTripsHoldMode", () => { new SettingsStoreServiceTests().SaveAndLoad_RoundTripsHoldModeAcrossGeneralProfilesAndFavourites(); return Task.CompletedTask; }),
+
+    ("ApplicationDetection.ResolvesFriendlyNames", () => { new ApplicationDetectionTests().Resolver_RecognizesFriendlyNamesForBrowsersCloudAndGames(); return Task.CompletedTask; }),
+    ("ApplicationDetection.IdentifiesMultiGamePlatforms", () => { new ApplicationDetectionTests().Resolver_IdentifiesMultiGamePlatformsReliably(); return Task.CompletedTask; }),
+    ("ApplicationDetection.RetainsExternalAppOnSelfFocusAndClose", () => { new ApplicationDetectionTests().DetectionService_RetainsLastExternalApp_WhenOwnWindowFocusedOrWindowCloses(); return Task.CompletedTask; }),
+
+    ("ProfileManager.NativeAppUniqueAndMultipleMatching", () => { new ProfileManagerServiceTests().NativeApp_AutoMatchesWhenUnique_AndPromptsWhenMultipleProfilesExist(); return Task.CompletedTask; }),
+    ("ProfileManager.MultiGamePlatformRequiresSelectionOrTitleRule", () => { new ProfileManagerServiceTests().MultiGamePlatform_NeverSilentlyAutoSelectsWithoutTitleRule(); return Task.CompletedTask; }),
+    ("ProfileManager.ReusesPresetAcrossPlatformsAndForks", () => { new ProfileManagerServiceTests().ReusePresetAcrossPlatforms_SharesConfigurationWithoutDuplication_AndCanFork(); return Task.CompletedTask; }),
+    ("ProfileManager.SessionOnlyExcludedUntilSavedPermanently", () => { new ProfileManagerServiceTests().SessionOnlyProfile_IsExcludedFromPersistence_UntilSavedPermanently(); return Task.CompletedTask; }),
+
+    ("IconService.ImportsAndNormalizesCustomIcon", () => { new IconServiceTests().ImportCustomIcon_NormalizesToCache_AndPersistsLocally(); return Task.CompletedTask; }),
+    ("IconService.CompositesTopLeftPlatformOverlay", () => { new IconServiceTests().ComposeOverlay_DrawsPlatformOverlayInTopLeftCorner_AndCreatesCompactShareIcon(); return Task.CompletedTask; }),
+
+    ("PresetShare.OfflineRoundTripReconstructsAllAndIcon", () => { new PresetShareServiceTests().ExportAndImport_RoundTripsAllConfigurationMacrosFavouritesAndIconOffline(); return Task.CompletedTask; }),
+    ("PresetShare.RejectsMalformedTamperedOversizedAndUnsupported", () => { new PresetShareServiceTests().ImportCode_RejectsMalformedTamperedOversizedAndUnsupportedVersions(); return Task.CompletedTask; }),
+    ("PresetShare.OmitsOversizedIconGracefully", () => { new PresetShareServiceTests().ExportProfile_OmitsOversizedIconGracefully(); return Task.CompletedTask; }),
+    ("PresetShare.PreservesHoldModes", () => { new PresetShareServiceTests().ExportAndImport_PreservesKeyboardAndMouseHoldModes(); return Task.CompletedTask; }),
+
+    ("OnlineDiscovery.AggregatesGameSearchAndMultipleIcons", () => new OnlineSearchAndSuggestionsTests().OnlineGameSearch_AggregatesProvidersAndMultipleIcons()),
+    ("OnlineDiscovery.OfflineSearchReturnsFriendlyWarning", () => new OnlineSearchAndSuggestionsTests().OnlineGameSearch_WhenOffline_ReturnsFriendlyWarning()),
+    ("OnlineDiscovery.SuggestionsProvideSourcesAndHonestLabels", () => new OnlineSearchAndSuggestionsTests().OnlinePresetSuggestions_ReturnsSourceLinksAndHonestVerificationLabels()),
+
+    ("MainViewModel.GeneralAndProfilesStayIndependentAcrossRestart", () => { new MainViewModelTests().GeneralAndFocusedAppProfiles_StayIndependentAndPersistAcrossRestart(); return Task.CompletedTask; }),
+    ("MainViewModel.RenameAllFavouritesAndInspectDetails", () => { new MainViewModelTests().RenameFavourites_SyncsMacroName_AndLoadFavouritePopulatesDetails(); return Task.CompletedTask; }),
+
+    ("PresetDetailFormatter.KeyboardRepeatAndHoldDetails", () => { new PresetDetailFormatterTests().KeyboardRepeatAndHold_FormatClearButtonHoldAndGapDetails(); return Task.CompletedTask; }),
+    ("PresetDetailFormatter.MouseSingleDoubleAndHoldDetails", () => { new PresetDetailFormatterTests().MouseSingleDoubleAndHold_FormatClearButtonHoldGapAndCoordinates(); return Task.CompletedTask; }),
+    ("PresetDetailFormatter.MacroStepsComputesHoldsGapsAndOverlaps", () => { new PresetDetailFormatterTests().MacroSteps_ComputesExactHoldDurationsGapsAndOverlaps(); return Task.CompletedTask; })
 };
 
 var passed = 0;

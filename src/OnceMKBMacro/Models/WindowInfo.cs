@@ -7,7 +7,8 @@ public sealed record WindowInfo(
     IntPtr Handle,
     string Title,
     string ProcessName,
-    uint ProcessId)
+    uint ProcessId,
+    string? RequiredTitleContains = null)
 {
     private const int MaxTitleLength = 52;
 

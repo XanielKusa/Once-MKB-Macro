@@ -115,3 +115,99 @@ public interface IChangelogService
     string ReleasesWebUrl { get; }
     Task<ChangelogFetchResult> FetchReleasesAsync(CancellationToken cancellationToken = default);
 }
+
+public interface IApplicationDetectionService : IDisposable
+{
+    event Action<DetectedAppInfo?>? ForegroundAppChanged;
+
+    DetectedAppInfo? CurrentExternalApp { get; }
+
+    void Start();
+    void Stop();
+    DetectedAppInfo? RefreshNow();
+    IReadOnlyList<DetectedAppInfo> GetRunningApplications();
+}
+
+public interface IIconService
+{
+    string IconCacheDirectory { get; }
+
+    string? EnsureNativeAppIconCached(string? executablePath, IntPtr windowHandle = default);
+    string? ImportCustomIconFile(string sourceImagePath);
+    string? SavePngBytesToCache(byte[] pngBytes, string prefix = "embedded");
+    Task<string?> DownloadAndCacheIconAsync(string imageUrl, CancellationToken cancellationToken = default);
+    byte[]? TryReadCachedIconBytes(string? cachedFileName);
+    byte[]? ComposeOverlayPngBytes(byte[] mainIconPng, byte[] platformIconPng, int outputSize = 128);
+    byte[]? CreateShareIconPngBytes(string? cachedFileName, int maxBytes = 24576);
+    System.Windows.Media.ImageSource? LoadDisplayIcon(
+        string? gameIconFileName,
+        string? platformIconFileName,
+        bool usePlatformOverlay);
+    System.Windows.Media.ImageSource? LoadIconFromBytes(byte[]? pngBytes);
+}
+
+public interface IProfileManagerService
+{
+    IReadOnlyList<PlatformDefinition> Platforms { get; }
+    IReadOnlyList<GameProfile> Profiles { get; }
+    IReadOnlyList<ProfilePlatformAssociation> Associations { get; }
+
+    void LoadFromSettings(AppSettings settings);
+    void WriteToSettings(AppSettings settings);
+
+    PlatformDefinition GetOrRegisterPlatform(DetectedAppInfo app, string? cachedIconFileName = null);
+    ProfileMatchResult ResolveMatchesForApp(DetectedAppInfo? app);
+
+    GameProfile CreateProfile(
+        string name,
+        PlatformDefinition? platform,
+        ProfileIconInfo icon,
+        string? windowTitleContains,
+        bool usePlatformOverlay,
+        PresetConfiguration? initialConfig = null,
+        bool isSessionOnly = false,
+        string? notes = null,
+        string? sourceAttribution = null);
+
+    ProfilePlatformAssociation LinkProfileToPlatform(
+        string profileId,
+        PlatformDefinition platform,
+        string? windowTitleContains,
+        bool usePlatformOverlay);
+
+    GameProfile ForkProfileForPlatform(
+        string existingProfileId,
+        PlatformDefinition platform,
+        string? newName = null);
+
+    void SaveSessionProfilePermanently(string profileId);
+    void UpdateProfileMetadata(string profileId, string newName, ProfileIconInfo newIcon, string? notes = null);
+    void UpdateAssociation(string associationId, string? windowTitleContains, bool usePlatformOverlay);
+    void UnlinkAssociation(string associationId);
+    void DeleteProfile(string profileId);
+
+    int GetLinkedPlatformCount(string profileId);
+    IReadOnlyList<PlatformDefinition> GetLinkedPlatforms(string profileId);
+}
+
+public interface IOnlineGameSearchService
+{
+    Task<OnlineGameSearchResponse> SearchGamesAsync(string query, CancellationToken cancellationToken = default);
+}
+
+public interface IOnlinePresetSuggestionService
+{
+    Task<OnlineSuggestionsResponse> GetSuggestionsAsync(string gameName, CancellationToken cancellationToken = default);
+}
+
+public interface IPresetShareService
+{
+    PresetShareEncodeResult ExportProfile(
+        GameProfile profile,
+        string? suggestedPlatformName = null,
+        string? suggestedTitleRule = null,
+        byte[]? iconPngBytes = null);
+
+    PresetShareDecodeResult ImportCode(string? rawCode);
+    string CreateShortPreview(string fullCode);
+}

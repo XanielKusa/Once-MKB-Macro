@@ -149,4 +149,73 @@ public class MouseSpamEngineServiceTests
         TestAssert.False(engine.IsPausedForFocus);
         TestAssert.NotEmpty(sender.Events);
     }
+
+    public async Task HoldMode_MovesCursorIfFixed_SendsSingleMouseDownAndReleasesOnStop()
+    {
+        var sender = new FakeMouseInputSender();
+        var focus = new FakeWindowFocusService { Focused = true };
+        using var engine = new MouseSpamEngineService(sender, focus);
+
+        var config = new MouseSpamConfig(
+            MouseButtonKind.Left,
+            MouseClickType.Hold,
+            true,
+            320,
+            240,
+            25,
+            false,
+            0,
+            false,
+            null);
+
+        engine.Start(config);
+        await Task.Delay(120);
+
+        var eventsDuringHold = sender.Events.ToArray();
+        TestAssert.Equal(1, eventsDuringHold.Count(e => e.Action == "Move" && e.X == 320 && e.Y == 240));
+        TestAssert.Equal(1, eventsDuringHold.Count(e => e.Action == "Down" && e.Button == MouseButtonKind.Left));
+        TestAssert.Equal(0, eventsDuringHold.Count(e => e.Action == "Up"));
+        TestAssert.Equal(1L, engine.ClickCount);
+
+        engine.Stop();
+        TestAssert.False(engine.IsRunning);
+        TestAssert.True(sender.ReleaseAllCount >= 1);
+    }
+
+    public async Task HoldMode_FocusGating_ReleasesOnFocusLossAndReHoldsOnFocusRegain()
+    {
+        var sender = new FakeMouseInputSender();
+        var focus = new FakeWindowFocusService { Focused = true };
+        using var engine = new MouseSpamEngineService(sender, focus);
+
+        var targetWindow = new WindowInfo(new IntPtr(1234), "My MMO", "mmo", 999);
+        var config = new MouseSpamConfig(
+            MouseButtonKind.Right,
+            MouseClickType.Hold,
+            false,
+            0,
+            0,
+            25,
+            false,
+            0,
+            true,
+            targetWindow);
+
+        engine.Start(config);
+        await Task.Delay(90);
+        TestAssert.Equal(1, sender.Events.Count(e => e.Action == "Down" && e.Button == MouseButtonKind.Right));
+        var releaseBeforeLoss = sender.ReleaseAllCount;
+
+        focus.Focused = false;
+        await Task.Delay(100);
+        TestAssert.True(engine.IsPausedForFocus);
+        TestAssert.True(sender.ReleaseAllCount > releaseBeforeLoss, "Expected held mouse button to be released on focus loss.");
+
+        focus.Focused = true;
+        await Task.Delay(110);
+        engine.Stop();
+
+        TestAssert.False(engine.IsPausedForFocus);
+        TestAssert.Equal(2, sender.Events.Count(e => e.Action == "Down" && e.Button == MouseButtonKind.Right));
+    }
 }

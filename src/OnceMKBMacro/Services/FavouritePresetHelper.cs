@@ -33,7 +33,8 @@ public static class FavouritePresetHelper
         bool randomOffsetEnabled,
         int randomOffsetMs,
         bool onlyWhenWindowFocused,
-        string? targetWindowProcessName)
+        string? targetWindowProcessName,
+        bool holdKey = false)
     {
         ArgumentNullException.ThrowIfNull(targetKey);
 
@@ -46,6 +47,10 @@ public static class FavouritePresetHelper
         if (!string.IsNullOrWhiteSpace(customName))
         {
             name = customName.Trim();
+        }
+        else if (holdKey)
+        {
+            name = $"{targetKey.DisplayName} • Hold";
         }
         else
         {
@@ -65,6 +70,7 @@ public static class FavouritePresetHelper
             Milliseconds = safeMs,
             RandomOffsetEnabled = randomOffsetEnabled,
             RandomOffsetMs = safeOffset,
+            HoldKey = holdKey,
             OnlyWhenWindowFocused = onlyWhenWindowFocused,
             TargetWindowProcessName = string.IsNullOrWhiteSpace(targetWindowProcessName)
                 ? null
@@ -96,6 +102,11 @@ public static class FavouritePresetHelper
         if (!string.IsNullOrWhiteSpace(customName))
         {
             name = customName.Trim();
+        }
+        else if (clickType == MouseClickType.Hold)
+        {
+            var buttonName = MouseButtonLabels.GetDisplayName(button);
+            name = $"{buttonName} • Hold";
         }
         else
         {

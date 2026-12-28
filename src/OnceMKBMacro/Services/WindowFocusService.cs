@@ -83,13 +83,55 @@ public sealed class WindowFocusService : IWindowFocusService
             return false;
         }
 
-        if (foreground == target.Handle)
+        var matchedWindow = false;
+
+        if (target.Handle != IntPtr.Zero && foreground == target.Handle)
         {
-            return true;
+            matchedWindow = true;
+        }
+        else
+        {
+            _ = NativeMethods.GetWindowThreadProcessId(foreground, out var fgPid);
+            if (fgPid != 0 && target.ProcessId != 0 && fgPid == target.ProcessId)
+            {
+                matchedWindow = true;
+            }
+            else if (fgPid != 0 &&
+                     target.Handle == IntPtr.Zero &&
+                     target.ProcessId == 0 &&
+                     !string.IsNullOrWhiteSpace(target.ProcessName))
+            {
+                var fgProcessName = ResolveProcessName(fgPid);
+                matchedWindow = string.Equals(fgProcessName, target.ProcessName, StringComparison.OrdinalIgnoreCase);
+            }
         }
 
-        _ = NativeMethods.GetWindowThreadProcessId(foreground, out var fgPid);
-        return fgPid != 0 && fgPid == target.ProcessId;
+        if (!matchedWindow)
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(target.RequiredTitleContains))
+        {
+            var title = ReadWindowTitle(foreground);
+            return title.Contains(target.RequiredTitleContains, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return true;
+    }
+
+    private static string ReadWindowTitle(IntPtr hWnd)
+    {
+        var length = NativeMethods.GetWindowTextLengthW(hWnd);
+        if (length <= 0)
+        {
+            return string.Empty;
+        }
+
+        var sb = new StringBuilder(length + 1);
+        return NativeMethods.GetWindowTextW(hWnd, sb, sb.Capacity) > 0
+            ? sb.ToString()
+            : string.Empty;
     }
 
     private static string ResolveProcessName(uint pid)

@@ -145,6 +145,7 @@ public sealed class SpamEngineService : ISpamEngineService
     {
         var rng = new Random();
         var timerPeriodActive = false;
+        KeyBinding? heldKey = null;
 
         try
         {
@@ -162,11 +163,39 @@ public sealed class SpamEngineService : ISpamEngineService
                 {
                     SetPausedForFocus(true);
                     _inputSender.ReleaseAllHeldKeys();
+                    heldKey = null;
                     WaitWithCancellation(40, token);
                     continue;
                 }
 
                 SetPausedForFocus(false);
+
+                if (config.HoldKey)
+                {
+                    if (heldKey is null || !heldKey.MatchesPhysicalKey(config.TargetKey))
+                    {
+                        if (heldKey is not null)
+                        {
+                            _inputSender.ReleaseAllHeldKeys();
+                            heldKey = null;
+                        }
+
+                        _inputSender.SendKeyDown(config.TargetKey);
+                        heldKey = config.TargetKey;
+
+                        var updatedHoldCount = Interlocked.Increment(ref _pressCount);
+                        PressCountChanged?.Invoke(updatedHoldCount);
+                    }
+
+                    WaitWithCancellation(30, token);
+                    continue;
+                }
+
+                if (heldKey is not null)
+                {
+                    _inputSender.ReleaseAllHeldKeys();
+                    heldKey = null;
+                }
 
                 var nextIntervalMs = IntervalCalculator.CalculateNextIntervalMs(
                     config.BaseIntervalMs,

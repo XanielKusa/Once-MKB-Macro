@@ -225,4 +225,193 @@ public class SettingsStoreServiceTests
         TestAssert.Equal(0, sanitized.Minutes);
         TestAssert.Equal(0, sanitized.Milliseconds);
     }
+
+    public void SchemaV1_MigratesToV2_PreservingGeneralSettingsAndPopulatingProfileCollections()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"OnceMKBMacro_V1Mig_{Guid.NewGuid():N}");
+        var filePath = Path.Combine(tempDir, "settings.json");
+
+        try
+        {
+            Directory.CreateDirectory(tempDir);
+            const string v1Json = """
+            {
+              "SchemaVersion": 1,
+              "TargetKey": { "VirtualKey": 82, "ScanCode": 19, "IsExtended": false, "DisplayName": "R" },
+              "Minutes": 0,
+              "Seconds": 3,
+              "Milliseconds": 120,
+              "RandomOffsetEnabled": true,
+              "RandomOffsetMs": 25,
+              "MouseButton": "Right",
+              "MouseClickType": "Double",
+              "MouseMilliseconds": 200,
+              "TriggerHotkey": { "VirtualKey": 117, "ScanCode": 64, "IsExtended": false, "DisplayName": "F6" },
+              "EmergencyStopHotkey": { "VirtualKey": 119, "ScanCode": 66, "IsExtended": false, "DisplayName": "F8" },
+              "SoundOnToggle": false,
+              "Favourites": [
+                {
+                  "Id": "fav1",
+                  "Name": "Gather R",
+                  "Kind": "SpamPreset",
+                  "TargetKey": { "VirtualKey": 82, "ScanCode": 19, "IsExtended": false, "DisplayName": "R" },
+                  "Milliseconds": 120
+                }
+              ],
+              "Macros": []
+            }
+            """;
+
+            File.WriteAllText(filePath, v1Json);
+            var store = new SettingsStoreService(filePath);
+            var loaded = store.Load();
+
+            TestAssert.Equal(2, loaded.SchemaVersion);
+            TestAssert.NotNull(loaded.General);
+            TestAssert.Equal("R", loaded.General!.Keyboard.TargetKey!.DisplayName);
+            TestAssert.Equal(3, loaded.General.Keyboard.Seconds);
+            TestAssert.Equal(120, loaded.General.Keyboard.Milliseconds);
+            TestAssert.Equal(MouseButtonKind.Right, loaded.General.Mouse.MouseButton);
+            TestAssert.Equal(MouseClickType.Double, loaded.General.Mouse.MouseClickType);
+            TestAssert.Equal(1, loaded.General.Favourites.Count);
+            TestAssert.False(loaded.SoundOnToggle);
+            TestAssert.Empty(loaded.Profiles);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    public void SaveAndLoad_RoundTripsV2PlatformsProfilesAndAssociations()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"OnceMKBMacro_V2Round_{Guid.NewGuid():N}");
+        var filePath = Path.Combine(tempDir, "settings.json");
+
+        try
+        {
+            var store = new SettingsStoreService(filePath);
+            var keyE = new KeyBinding(0x45, 0x12, false, "E");
+
+            var platform = new PlatformDefinition
+            {
+                Id = "plat-firefox",
+                ProcessName = "firefox",
+                ExecutableName = "firefox.exe",
+                DisplayName = "Firefox",
+                IsMultiGamePlatform = true,
+                CachedIconFileName = "native_ff.png"
+            };
+
+            var profile = new GameProfile
+            {
+                Id = "prof-ffxiv",
+                Name = "Final Fantasy XIV",
+                Icon = new ProfileIconInfo
+                {
+                    SourceKind = ProfileIconSourceKind.OnlineCached,
+                    CachedIconFileName = "online_ffxiv.png",
+                    OriginalSourceUrl = "https://example.test/ffxiv.png"
+                },
+                Configuration = new PresetConfiguration
+                {
+                    Keyboard = new KeyboardPresetConfig { TargetKey = keyE, Milliseconds = 150 },
+                    Mouse = MousePresetConfig.CreateDefault(),
+                    Macro = MacroPresetConfig.CreateDefault(),
+                    Favourites = new List<FavouriteItem>(),
+                    Focus = new FocusPresetConfig { OnlyWhenWindowFocused = true, TargetWindowProcessName = "firefox" }
+                }
+            };
+
+            var settings = AppSettings.CreateDefault();
+            settings.Platforms.Add(platform);
+            settings.Profiles.Add(profile);
+            settings.PlatformAssociations.Add(new ProfilePlatformAssociation
+            {
+                Id = "assoc-1",
+                ProfileId = profile.Id,
+                PlatformId = platform.Id,
+                WindowTitleContains = "Final Fantasy XIV",
+                UsePlatformOverlay = true
+            });
+            // Dangling association referencing missing profile must be sanitized away.
+            settings.PlatformAssociations.Add(new ProfilePlatformAssociation
+            {
+                Id = "assoc-orphan",
+                ProfileId = "missing-profile",
+                PlatformId = platform.Id
+            });
+
+            store.Save(settings);
+            var loaded = store.Load();
+
+            TestAssert.Equal(1, loaded.Platforms.Count);
+            TestAssert.Equal("Firefox", loaded.Platforms[0].DisplayName);
+            TestAssert.True(loaded.Platforms[0].IsMultiGamePlatform);
+            TestAssert.Equal(1, loaded.Profiles.Count);
+            TestAssert.Equal("Final Fantasy XIV", loaded.Profiles[0].Name);
+            TestAssert.Equal("E", loaded.Profiles[0].Configuration.Keyboard.TargetKey!.DisplayName);
+            TestAssert.Equal(1, loaded.PlatformAssociations.Count);
+            TestAssert.Equal("Final Fantasy XIV", loaded.PlatformAssociations[0].WindowTitleContains);
+            TestAssert.True(loaded.PlatformAssociations[0].UsePlatformOverlay);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    public void SaveAndLoad_RoundTripsHoldModeAcrossGeneralProfilesAndFavourites()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"OnceMKBMacro_Hold_{Guid.NewGuid():N}");
+        var filePath = Path.Combine(tempDir, "settings.json");
+
+        try
+        {
+            var store = new SettingsStoreService(filePath);
+            var keyW = new KeyBinding(0x57, 0x11, false, "W");
+            var settings = AppSettings.CreateDefault();
+            var general = PresetConfiguration.CreateDefault();
+            general.Keyboard.TargetKey = keyW;
+            general.Keyboard.HoldKey = true;
+            general.Mouse.MouseClickType = MouseClickType.Hold;
+            general.Favourites.Add(FavouritePresetHelper.CreateSpamPresetFavourite(
+                "Auto Walk", keyW, 0, 0, 100, false, 0, false, null, holdKey: true));
+            general.Favourites.Add(FavouritePresetHelper.CreateMousePresetFavourite(
+                "Hold Aim", MouseButtonKind.Right, MouseClickType.Hold, false, 0, 0, 0, 0, 100, false, 0, false, null));
+            settings.ApplyGeneralConfiguration(general);
+
+            settings.Profiles.Add(new GameProfile
+            {
+                Id = "prof-hold",
+                Name = "Hold Profile",
+                Configuration = general.Clone()
+            });
+
+            store.Save(settings);
+            var loaded = store.Load();
+
+            TestAssert.True(loaded.KeyboardHoldMode);
+            TestAssert.True(loaded.General!.Keyboard.HoldKey);
+            TestAssert.Equal(MouseClickType.Hold, loaded.General.Mouse.MouseClickType);
+            TestAssert.Equal(MouseClickType.Hold, loaded.MouseClickType);
+            TestAssert.True(loaded.General.Favourites[0].HoldKey);
+            TestAssert.Equal(MouseClickType.Hold, loaded.General.Favourites[1].MouseClickType);
+            TestAssert.True(loaded.Profiles[0].Configuration.Keyboard.HoldKey);
+            TestAssert.Equal(MouseClickType.Hold, loaded.Profiles[0].Configuration.Mouse.MouseClickType);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
 }

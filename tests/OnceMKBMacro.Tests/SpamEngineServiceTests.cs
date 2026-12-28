@@ -73,4 +73,51 @@ public class SpamEngineServiceTests
         TestAssert.False(engine.IsPausedForFocus);
         TestAssert.NotEmpty(sender.Events);
     }
+
+    public async Task HoldMode_SendsSingleKeyDownAndReleasesOnStop()
+    {
+        var sender = new FakeInputSender();
+        var focus = new FakeWindowFocusService { Focused = true };
+        using var engine = new SpamEngineService(sender, focus);
+
+        var config = new SpamConfig(KeyF, 25, false, 0, false, null, HoldKey: true);
+        engine.Start(config);
+        await Task.Delay(120);
+
+        var eventsDuringHold = sender.Events.ToArray();
+        TestAssert.Equal(1, eventsDuringHold.Count(e => e.Action == "Down" && e.Key == KeyF));
+        TestAssert.Equal(0, eventsDuringHold.Count(e => e.Action == "Up"));
+        TestAssert.Equal(1L, engine.PressCount);
+
+        engine.Stop();
+        TestAssert.False(engine.IsRunning);
+        TestAssert.True(sender.ReleaseAllCount >= 1);
+    }
+
+    public async Task HoldMode_FocusGating_ReleasesOnFocusLossAndReHoldsOnFocusRegain()
+    {
+        var sender = new FakeInputSender();
+        var focus = new FakeWindowFocusService { Focused = true };
+        using var engine = new SpamEngineService(sender, focus);
+
+        var targetWindow = new WindowInfo(new IntPtr(1234), "My MMO", "mmo", 999);
+        var config = new SpamConfig(KeyF, 25, false, 0, true, targetWindow, HoldKey: true);
+
+        engine.Start(config);
+        await Task.Delay(90);
+        TestAssert.Equal(1, sender.Events.Count(e => e.Action == "Down" && e.Key == KeyF));
+        var releaseBeforeLoss = sender.ReleaseAllCount;
+
+        focus.Focused = false;
+        await Task.Delay(100);
+        TestAssert.True(engine.IsPausedForFocus);
+        TestAssert.True(sender.ReleaseAllCount > releaseBeforeLoss, "Expected held key to be released on focus loss.");
+
+        focus.Focused = true;
+        await Task.Delay(110);
+        engine.Stop();
+
+        TestAssert.False(engine.IsPausedForFocus);
+        TestAssert.Equal(2, sender.Events.Count(e => e.Action == "Down" && e.Key == KeyF));
+    }
 }
