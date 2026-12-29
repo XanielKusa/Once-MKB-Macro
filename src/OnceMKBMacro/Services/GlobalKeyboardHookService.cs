@@ -20,12 +20,14 @@ public sealed class GlobalKeyboardHookService : IGlobalKeyboardHookService
     private IntPtr _hookHandle = IntPtr.Zero;
     private KeyBinding _triggerHotkey = KeyBindingFactory.DefaultTriggerHotkey;
     private KeyBinding _emergencyStopHotkey = KeyBindingFactory.DefaultEmergencyStopHotkey;
+    private List<KeyBinding> _customHotkeys = new();
     private Action<KeyBinding>? _captureCallback;
     private bool _isRecording;
     private bool _disposed;
 
     public event Action? TriggerPressed;
     public event Action? EmergencyStopPressed;
+    public event Action<KeyBinding>? CustomHotkeyPressed;
     public event Action<KeyBinding, bool, long>? PhysicalKeyEvent;
 
     public GlobalKeyboardHookService(Dispatcher dispatcher)
@@ -59,6 +61,30 @@ public sealed class GlobalKeyboardHookService : IGlobalKeyboardHookService
         {
             _triggerHotkey = triggerHotkey ?? throw new ArgumentNullException(nameof(triggerHotkey));
             _emergencyStopHotkey = emergencyStopHotkey ?? throw new ArgumentNullException(nameof(emergencyStopHotkey));
+        }
+    }
+
+    public void UpdateCustomHotkeys(IEnumerable<KeyBinding> customHotkeys)
+    {
+        ArgumentNullException.ThrowIfNull(customHotkeys);
+
+        var deduped = new List<KeyBinding>();
+        foreach (var key in customHotkeys)
+        {
+            if (key is null)
+            {
+                continue;
+            }
+
+            if (!deduped.Any(existing => existing.MatchesPhysicalKey(key)))
+            {
+                deduped.Add(key);
+            }
+        }
+
+        lock (_stateLock)
+        {
+            _customHotkeys = deduped;
         }
     }
 
@@ -153,6 +179,7 @@ public sealed class GlobalKeyboardHookService : IGlobalKeyboardHookService
         bool isRecording;
         KeyBinding trigger;
         KeyBinding emergencyStop;
+        KeyBinding? matchedCustomHotkey = null;
 
         lock (_stateLock)
         {
@@ -174,6 +201,18 @@ public sealed class GlobalKeyboardHookService : IGlobalKeyboardHookService
             isRecording = _isRecording;
             trigger = _triggerHotkey;
             emergencyStop = _emergencyStopHotkey;
+
+            if (captureCallback is null && !isRecording)
+            {
+                foreach (var custom in _customHotkeys)
+                {
+                    if (custom.Matches(hookStruct.vkCode, hookStruct.scanCode, isExtended))
+                    {
+                        matchedCustomHotkey = custom;
+                        break;
+                    }
+                }
+            }
         }
 
         if (captureCallback is not null)
@@ -184,13 +223,17 @@ public sealed class GlobalKeyboardHookService : IGlobalKeyboardHookService
             return new IntPtr(1);
         }
 
-        if (trigger.Matches(hookStruct.vkCode, hookStruct.scanCode, isExtended))
+        if (emergencyStop.Matches(hookStruct.vkCode, hookStruct.scanCode, isExtended))
+        {
+            _dispatcher.BeginInvoke(() => EmergencyStopPressed?.Invoke());
+        }
+        else if (trigger.Matches(hookStruct.vkCode, hookStruct.scanCode, isExtended))
         {
             _dispatcher.BeginInvoke(() => TriggerPressed?.Invoke());
         }
-        else if (emergencyStop.Matches(hookStruct.vkCode, hookStruct.scanCode, isExtended))
+        else if (!isRecording && matchedCustomHotkey is not null)
         {
-            _dispatcher.BeginInvoke(() => EmergencyStopPressed?.Invoke());
+            _dispatcher.BeginInvoke(() => CustomHotkeyPressed?.Invoke(matchedCustomHotkey));
         }
         else if (isRecording)
         {

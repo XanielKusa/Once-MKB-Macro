@@ -1,0 +1,24 @@
+<Window x:Class="OnceMKBMacro.RecordingBorderOverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Recording Border"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Focusable="False"
+        IsHitTestVisible="False"
+        ResizeMode="NoResize">
+
+    <Border BorderBrush="#EF4444"
+            BorderThickness="4"
+            Background="Transparent"
+            IsHitTestVisible="False">
+        <Border BorderBrush="#66EF4444"
+                BorderThickness="1"
+                Background="Transparent"
+                IsHitTestVisible="False"/>
+    </Border>
+</Window>

@@ -1,11 +1,15 @@
 using System.ComponentModel;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
+using OnceMKBMacro.Interop;
 using OnceMKBMacro.Models;
 using OnceMKBMacro.Services;
 using OnceMKBMacro.ViewModels;
+using WinForms = System.Windows.Forms;
 
 namespace OnceMKBMacro;
 
@@ -15,6 +19,7 @@ public partial class MainWindow : Window
     private static readonly Regex SignedDigitsRegex = new("^[0-9-]+$", RegexOptions.Compiled);
     private readonly MainViewModel _viewModel;
     private readonly IInputSenderService _inputSender;
+    private readonly IGlobalKeyboardHookService _keyboardHook;
     private readonly SystemTrayService _trayService;
     private readonly IIconService _iconService;
     private readonly IProfileManagerService _profileManager;
@@ -22,6 +27,10 @@ public partial class MainWindow : Window
     private readonly IOnlinePresetSuggestionService _onlineSuggestionService;
     private readonly IPresetShareService _presetShareService;
     private ChangelogWindow? _changelogWindow;
+    private SettingsWindow? _settingsWindow;
+    private RecordingBorderOverlayWindow? _recordingBorderOverlay;
+    private RecordingControlBarWindow? _recordingControlBar;
+    private bool _wasMinimizedForRecording;
 
     public MainWindow()
     {
@@ -35,6 +44,7 @@ public partial class MainWindow : Window
         var macroRecorder = new MacroRecorderService();
         var macroPlayback = new MacroPlaybackService(_inputSender, windowFocus);
         var keyboardHook = new GlobalKeyboardHookService(Dispatcher);
+        _keyboardHook = keyboardHook;
         var mouseHook = new GlobalMouseHookService(Dispatcher);
         var settingsStore = new SettingsStoreService();
         var appDetection = new ApplicationDetectionService(Dispatcher);
@@ -69,6 +79,10 @@ public partial class MainWindow : Window
         _viewModel.OpenImportCodeRequested += OpenImportPresetDialog;
         _viewModel.ShareCodeCopied += OnShareCodeCopied;
         _viewModel.EditFavouriteRequested += OnEditFavouriteRequested;
+        _viewModel.RecordingStarted += OnRecordingStarted;
+        _viewModel.RecordingStopped += OnRecordingStopped;
+        _viewModel.EditSavedMacroRequested += OnEditSavedMacroRequested;
+        _viewModel.EditDraftMacroRequested += OnEditDraftMacroRequested;
 
         _trayService = new SystemTrayService();
         _trayService.RestoreRequested += () => Dispatcher.BeginInvoke(RestoreFromTray);
@@ -135,6 +149,28 @@ public partial class MainWindow : Window
     private void SignedNumericOnly_PreviewTextInput(object sender, TextCompositionEventArgs e)
     {
         e.Handled = !SignedDigitsRegex.IsMatch(e.Text);
+    }
+
+    private void OpenSettings_Click(object sender, RoutedEventArgs e)
+    {
+        if (_settingsWindow is { IsLoaded: true })
+        {
+            if (_settingsWindow.WindowState == WindowState.Minimized)
+            {
+                _settingsWindow.WindowState = WindowState.Normal;
+            }
+
+            _settingsWindow.Activate();
+            return;
+        }
+
+        _settingsWindow = new SettingsWindow
+        {
+            DataContext = _viewModel,
+            Owner = this
+        };
+        _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        _settingsWindow.Show();
     }
 
     private void OpenChangelog_Click(object sender, RoutedEventArgs e)
@@ -272,12 +308,154 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnEditSavedMacroRequested(MacroDefinition macro)
+    {
+        var vm = new EditMacroViewModel(macro.Name, macro.Events, _keyboardHook);
+        var window = new EditMacroWindow(vm) { Owner = this };
+        if (window.ShowDialog() == true)
+        {
+            _viewModel.CompleteEditSavedMacro(macro, window.EditedEvents);
+        }
+    }
+
+    private void OnEditDraftMacroRequested(string draftName, IReadOnlyList<MacroEvent> draftEvents)
+    {
+        var vm = new EditMacroViewModel(draftName, draftEvents, _keyboardHook);
+        var window = new EditMacroWindow(vm) { Owner = this };
+        if (window.ShowDialog() == true)
+        {
+            _viewModel.CompleteEditDraftMacro(window.EditedEvents);
+        }
+    }
+
+    private void OnRecordingStarted()
+    {
+        CloseRecordingOverlays();
+
+        var mainHwnd = new WindowInteropHelper(this).Handle;
+        var targetHwnd = FindTargetWindowBehindApp(mainHwnd);
+        var screenBounds = WinForms.Screen.FromHandle(targetHwnd != IntPtr.Zero ? targetHwnd : mainHwnd).Bounds;
+
+        _wasMinimizedForRecording = true;
+        WindowState = WindowState.Minimized;
+
+        if (targetHwnd != IntPtr.Zero)
+        {
+            if (NativeMethods.IsIconic(targetHwnd))
+            {
+                _ = NativeMethods.ShowWindow(targetHwnd, NativeMethods.SW_RESTORE);
+            }
+
+            _ = NativeMethods.SetForegroundWindow(targetHwnd);
+        }
+
+        _recordingBorderOverlay = new RecordingBorderOverlayWindow();
+        _recordingBorderOverlay.Show();
+        _recordingBorderOverlay.PositionOnScreen(screenBounds);
+
+        _recordingControlBar = new RecordingControlBarWindow { DataContext = _viewModel };
+        _recordingControlBar.StopRequested += OnOverlayStopRequested;
+        _recordingControlBar.Show();
+        _recordingControlBar.PositionAtTopCenter(screenBounds);
+    }
+
+    private void OnRecordingStopped()
+    {
+        CloseRecordingOverlays();
+
+        if (_wasMinimizedForRecording || WindowState == WindowState.Minimized || !IsVisible)
+        {
+            _wasMinimizedForRecording = false;
+            Show();
+            ShowInTaskbar = true;
+            WindowState = WindowState.Normal;
+            Activate();
+            Topmost = true;
+            Topmost = false;
+            Focus();
+        }
+    }
+
+    private void OnOverlayStopRequested()
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_viewModel.IsRecording)
+            {
+                _viewModel.ToggleRecordCommand.Execute(null);
+            }
+        });
+    }
+
+    private void CloseRecordingOverlays()
+    {
+        if (_recordingControlBar is not null)
+        {
+            _recordingControlBar.StopRequested -= OnOverlayStopRequested;
+            _recordingControlBar.Close();
+            _recordingControlBar = null;
+        }
+
+        if (_recordingBorderOverlay is not null)
+        {
+            _recordingBorderOverlay.Close();
+            _recordingBorderOverlay = null;
+        }
+    }
+
+    private IntPtr FindTargetWindowBehindApp(IntPtr mainHwnd)
+    {
+        var detectedHandle = _viewModel.DetectedApp?.WindowHandle ?? IntPtr.Zero;
+        if (detectedHandle != IntPtr.Zero &&
+            detectedHandle != mainHwnd &&
+            NativeMethods.IsWindow(detectedHandle) &&
+            NativeMethods.IsWindowVisible(detectedHandle))
+        {
+            return detectedHandle;
+        }
+
+        var ownPid = (uint)Environment.ProcessId;
+        var current = mainHwnd != IntPtr.Zero
+            ? NativeMethods.GetWindow(mainHwnd, NativeMethods.GW_HWNDNEXT)
+            : IntPtr.Zero;
+
+        while (current != IntPtr.Zero)
+        {
+            if (NativeMethods.IsWindowVisible(current))
+            {
+                _ = NativeMethods.GetWindowThreadProcessId(current, out var pid);
+                if (pid != 0 && pid != ownPid)
+                {
+                    var len = NativeMethods.GetWindowTextLengthW(current);
+                    if (len > 0)
+                    {
+                        var sb = new StringBuilder(len + 1);
+                        if (NativeMethods.GetWindowTextW(current, sb, sb.Capacity) > 0 &&
+                            !string.IsNullOrWhiteSpace(sb.ToString()))
+                        {
+                            return current;
+                        }
+                    }
+                }
+            }
+
+            current = NativeMethods.GetWindow(current, NativeMethods.GW_HWNDNEXT);
+        }
+
+        return IntPtr.Zero;
+    }
+
     private void OnWindowClosing(object? sender, CancelEventArgs e)
     {
+        CloseRecordingOverlays();
         AppDomain.CurrentDomain.ProcessExit -= OnProcessExit;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _viewModel.ShareCodeCopied -= OnShareCodeCopied;
         _viewModel.EditFavouriteRequested -= OnEditFavouriteRequested;
+        _viewModel.RecordingStarted -= OnRecordingStarted;
+        _viewModel.RecordingStopped -= OnRecordingStopped;
+        _viewModel.EditSavedMacroRequested -= OnEditSavedMacroRequested;
+        _viewModel.EditDraftMacroRequested -= OnEditDraftMacroRequested;
         _trayService.Dispose();
         _viewModel.Dispose();
         _inputSender.ReleaseAllHeldKeys();

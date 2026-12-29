@@ -29,10 +29,12 @@ public interface IGlobalKeyboardHookService : IDisposable
 {
     event Action? TriggerPressed;
     event Action? EmergencyStopPressed;
+    event Action<KeyBinding>? CustomHotkeyPressed;
     event Action<KeyBinding, bool, long>? PhysicalKeyEvent;
 
     void Install();
     void UpdateHotkeys(KeyBinding triggerHotkey, KeyBinding emergencyStopHotkey);
+    void UpdateCustomHotkeys(IEnumerable<KeyBinding> customHotkeys);
     void StartCapture(Action<KeyBinding> onCaptured);
     void CancelCapture();
     void SetRecordingActive(bool isRecording);

@@ -245,7 +245,14 @@ public sealed class PresetConfiguration
             MacroId = mappedMacroId,
             MacroPlaybackMode = source.MacroPlaybackMode,
             MacroRepeatCount = source.MacroRepeatCount,
-            MacroSummary = source.MacroSummary
+            MacroSummary = source.MacroSummary,
+            CustomTriggerHotkey = source.CustomTriggerHotkey is null
+                ? null
+                : new KeyBinding(
+                    source.CustomTriggerHotkey.VirtualKey,
+                    source.CustomTriggerHotkey.ScanCode,
+                    source.CustomTriggerHotkey.IsExtended,
+                    source.CustomTriggerHotkey.DisplayName)
         };
     }
 }

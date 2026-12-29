@@ -7,7 +7,10 @@ namespace OnceMKBMacro.Services;
 /// </summary>
 public static class FavouritePresetHelper
 {
-    public static FavouriteItem CreateKeyFavourite(string? customName, KeyBinding targetKey)
+    public static FavouriteItem CreateKeyFavourite(
+        string? customName,
+        KeyBinding targetKey,
+        KeyBinding? customTriggerHotkey = null)
     {
         ArgumentNullException.ThrowIfNull(targetKey);
 
@@ -20,7 +23,8 @@ public static class FavouritePresetHelper
             Id = Guid.NewGuid().ToString("N"),
             Name = name,
             Kind = FavouriteKind.KeyOnly,
-            TargetKey = targetKey
+            TargetKey = targetKey,
+            CustomTriggerHotkey = customTriggerHotkey
         };
     }
 
@@ -34,7 +38,8 @@ public static class FavouritePresetHelper
         int randomOffsetMs,
         bool onlyWhenWindowFocused,
         string? targetWindowProcessName,
-        bool holdKey = false)
+        bool holdKey = false,
+        KeyBinding? customTriggerHotkey = null)
     {
         ArgumentNullException.ThrowIfNull(targetKey);
 
@@ -74,7 +79,8 @@ public static class FavouritePresetHelper
             OnlyWhenWindowFocused = onlyWhenWindowFocused,
             TargetWindowProcessName = string.IsNullOrWhiteSpace(targetWindowProcessName)
                 ? null
-                : targetWindowProcessName.Trim()
+                : targetWindowProcessName.Trim(),
+            CustomTriggerHotkey = customTriggerHotkey
         };
     }
 
@@ -91,7 +97,8 @@ public static class FavouritePresetHelper
         bool randomOffsetEnabled,
         int randomOffsetMs,
         bool onlyWhenWindowFocused,
-        string? targetWindowProcessName)
+        string? targetWindowProcessName,
+        KeyBinding? customTriggerHotkey = null)
     {
         var safeMin = Math.Max(0, minutes);
         var safeSec = Math.Max(0, seconds);
@@ -134,7 +141,8 @@ public static class FavouritePresetHelper
             OnlyWhenWindowFocused = onlyWhenWindowFocused,
             TargetWindowProcessName = string.IsNullOrWhiteSpace(targetWindowProcessName)
                 ? null
-                : targetWindowProcessName.Trim()
+                : targetWindowProcessName.Trim(),
+            CustomTriggerHotkey = customTriggerHotkey
         };
     }
 
@@ -142,7 +150,8 @@ public static class FavouritePresetHelper
         string? customName,
         MacroDefinition macro,
         MacroPlaybackMode mode,
-        int repeatCount)
+        int repeatCount,
+        KeyBinding? customTriggerHotkey = null)
     {
         ArgumentNullException.ThrowIfNull(macro);
 
@@ -158,7 +167,8 @@ public static class FavouritePresetHelper
             MacroId = macro.Id,
             MacroPlaybackMode = mode,
             MacroRepeatCount = Math.Max(1, repeatCount),
-            MacroSummary = macro.Summary
+            MacroSummary = macro.Summary,
+            CustomTriggerHotkey = customTriggerHotkey
         };
     }
 
@@ -188,11 +198,12 @@ public static class FavouritePresetHelper
             return (false, $"Favourite '{item.Name}' does not have a valid target key.");
         }
 
+        var effectiveTrigger = item.CustomTriggerHotkey ?? currentTriggerHotkey;
         return KeyConflictValidator.ValidateCandidate(
             KeyAssignmentRole.TargetKey,
             item.TargetKey,
             item.TargetKey,
-            currentTriggerHotkey,
+            effectiveTrigger,
             currentEmergencyStopHotkey);
     }
 }

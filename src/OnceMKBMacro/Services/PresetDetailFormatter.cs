@@ -15,7 +15,7 @@ public static class PresetDetailFormatter
     {
         ArgumentNullException.ThrowIfNull(item);
 
-        return item.Kind switch
+        var details = item.Kind switch
         {
             FavouriteKind.KeyOnly => BuildKeyOnlyDetails(item),
             FavouriteKind.SpamPreset => BuildKeyboardPresetDetails(item),
@@ -28,6 +28,17 @@ public static class PresetDetailFormatter
                 replayMousePositions),
             _ => BuildKeyOnlyDetails(item)
         };
+
+        if (item.CustomTriggerHotkey is not null)
+        {
+            var triggerText = $"Start/Stop: {item.CustomTriggerHotkey.DisplayName}";
+            var extraInfo = string.IsNullOrWhiteSpace(details.ExtraInfo)
+                ? triggerText
+                : $"{details.ExtraInfo} • {triggerText}";
+            details = details with { ExtraInfo = extraInfo };
+        }
+
+        return details;
     }
 
     public static SelectedPresetDetails BuildMacroDetails(

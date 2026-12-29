@@ -22,7 +22,10 @@ public sealed class FavouriteItem : INotifyPropertyChanged
     private MacroPlaybackMode? _macroPlaybackMode;
     private int? _macroRepeatCount;
     private string? _macroSummary;
+    private KeyBinding? _customTriggerHotkey;
+    private string _triggerBadgeText = "F6";
     private bool _isSelected;
+    private bool _isRunning;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -94,6 +97,41 @@ public sealed class FavouriteItem : INotifyPropertyChanged
                 OnPropertyChanged(nameof(Summary));
             }
         }
+    }
+
+    public KeyBinding? CustomTriggerHotkey
+    {
+        get => _customTriggerHotkey;
+        set
+        {
+            if (SetField(ref _customTriggerHotkey, value))
+            {
+                OnPropertyChanged(nameof(HasCustomTriggerHotkey));
+            }
+        }
+    }
+
+    [JsonIgnore]
+    public bool HasCustomTriggerHotkey => _customTriggerHotkey is not null;
+
+    [JsonIgnore]
+    public string TriggerBadgeText
+    {
+        get => _triggerBadgeText;
+        private set => SetField(ref _triggerBadgeText, value);
+    }
+
+    [JsonIgnore]
+    public bool IsRunning
+    {
+        get => _isRunning;
+        set => SetField(ref _isRunning, value);
+    }
+
+    public void RefreshTriggerDisplay(string globalTriggerDisplay)
+    {
+        TriggerBadgeText = _customTriggerHotkey?.DisplayName ?? globalTriggerDisplay;
+        OnPropertyChanged(nameof(HasCustomTriggerHotkey));
     }
 
     [JsonIgnore]

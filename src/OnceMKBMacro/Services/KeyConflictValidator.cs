@@ -6,7 +6,8 @@ public enum KeyAssignmentRole
 {
     TargetKey,
     TriggerHotkey,
-    EmergencyStopHotkey
+    EmergencyStopHotkey,
+    PresetTriggerHotkey
 }
 
 /// <summary>
@@ -29,8 +30,30 @@ public static class KeyConflictValidator
             KeyAssignmentRole.TargetKey => ValidateTarget(candidate, currentTrigger, currentEmergencyStop),
             KeyAssignmentRole.TriggerHotkey => ValidateTrigger(candidate, currentTarget, currentEmergencyStop),
             KeyAssignmentRole.EmergencyStopHotkey => ValidateEmergencyStop(candidate, currentTarget, currentTrigger),
+            KeyAssignmentRole.PresetTriggerHotkey => ValidatePresetTrigger(candidate, currentTarget, currentEmergencyStop),
             _ => (true, null)
         };
+    }
+
+    public static (bool IsValid, string? ErrorMessage) ValidatePresetTrigger(
+        KeyBinding candidate,
+        KeyBinding? targetKey,
+        KeyBinding emergencyStop)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+        ArgumentNullException.ThrowIfNull(emergencyStop);
+
+        if (candidate.MatchesPhysicalKey(emergencyStop))
+        {
+            return (false, $"Preset Start/Stop trigger cannot be the same as the Global Emergency Stop hotkey ({emergencyStop.DisplayName}).");
+        }
+
+        if (targetKey is not null && candidate.MatchesPhysicalKey(targetKey))
+        {
+            return (false, $"Preset Start/Stop trigger cannot be the same as the spammed key ({targetKey.DisplayName}).");
+        }
+
+        return (true, null);
     }
 
     private static (bool IsValid, string? ErrorMessage) ValidateTarget(

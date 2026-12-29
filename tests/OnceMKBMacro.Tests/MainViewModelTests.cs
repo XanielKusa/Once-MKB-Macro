@@ -61,13 +61,30 @@ public class MainViewModelTests
 
     private sealed class DummyKeyboardHook : IGlobalKeyboardHookService
     {
-        public event Action? TriggerPressed { add { } remove { } }
-        public event Action? EmergencyStopPressed { add { } remove { } }
+        private Action<KeyBinding>? _captureCallback;
+        public event Action? TriggerPressed;
+        public event Action? EmergencyStopPressed;
+        public event Action<KeyBinding>? CustomHotkeyPressed;
         public event Action<KeyBinding, bool, long>? PhysicalKeyEvent { add { } remove { } }
+        public List<KeyBinding> RegisteredCustomHotkeys { get; } = new();
         public void Install() { }
         public void UpdateHotkeys(KeyBinding triggerHotkey, KeyBinding emergencyStopHotkey) { }
-        public void StartCapture(Action<KeyBinding> onCaptured) { }
-        public void CancelCapture() { }
+        public void UpdateCustomHotkeys(IEnumerable<KeyBinding> customHotkeys)
+        {
+            RegisteredCustomHotkeys.Clear();
+            RegisteredCustomHotkeys.AddRange(customHotkeys);
+        }
+        public void StartCapture(Action<KeyBinding> onCaptured) { _captureCallback = onCaptured; }
+        public void CancelCapture() { _captureCallback = null; }
+        public void SimulateCapture(KeyBinding key)
+        {
+            var cb = _captureCallback;
+            _captureCallback = null;
+            cb?.Invoke(key);
+        }
+        public void SimulateTrigger() => TriggerPressed?.Invoke();
+        public void SimulateEmergencyStop() => EmergencyStopPressed?.Invoke();
+        public void SimulateCustomHotkey(KeyBinding key) => CustomHotkeyPressed?.Invoke(key);
         public void SetRecordingActive(bool isRecording) { }
         public void Dispose() { }
     }
@@ -281,6 +298,395 @@ public class MainViewModelTests
                 vm.DeleteFavouriteCommand.Execute(macroFav);
                 TestAssert.Empty(vm.SavedMacros);
             }
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    public void EditSavedMacro_AndRecordingLifecycleEvents_WorkCleanly()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"OnceMKBMacro_EditMacro_{Guid.NewGuid():N}");
+        var settingsPath = Path.Combine(tempDir, "settings.json");
+        var iconDir = Path.Combine(tempDir, "icons");
+
+        try
+        {
+            var keyF = new KeyBinding(0x46, 0x21, false, "F");
+            var keyE = new KeyBinding(0x45, 0x12, false, "E");
+            var macro = new MacroDefinition
+            {
+                Id = "macro-edit-1",
+                Name = "Editable Macro",
+                Events = new List<MacroEvent>
+                {
+                    new(keyF, MacroKeyAction.Down, 0),
+                    new(keyF, MacroKeyAction.Up, 50),
+                    new(keyF, MacroKeyAction.Down, 200),
+                    new(keyF, MacroKeyAction.Up, 50)
+                }
+            };
+
+            var store = new SettingsStoreService(settingsPath);
+            var settings = AppSettings.CreateDefault();
+            var general = PresetConfiguration.CreateDefault();
+            general.Macro.Macros.Add(macro);
+            settings.ApplyGeneralConfiguration(general);
+            store.Save(settings);
+
+            var startedFired = 0;
+            var stoppedFired = 0;
+
+            using (var vm = new MainViewModel(
+                Dispatcher.CurrentDispatcher,
+                new DummySpamEngine(),
+                new DummyMouseSpamEngine(),
+                new DummyMacroRecorder(),
+                new DummyMacroPlayback(),
+                new DummyKeyboardHook(),
+                new DummyMouseHook(),
+                new DummyWindowFocus(),
+                new DummySoundFeedback(),
+                store,
+                new FakeAppDetection(),
+                new IconService(iconDir),
+                new ProfileManagerService(),
+                new PresetShareService()))
+            {
+                vm.RecordingStarted += () => startedFired++;
+                vm.RecordingStopped += () => stoppedFired++;
+
+                vm.ToggleRecordCommand.Execute(null);
+                TestAssert.Equal(1, startedFired);
+                TestAssert.Equal(0, stoppedFired);
+
+                vm.ToggleRecordCommand.Execute(null);
+                TestAssert.Equal(1, startedFired);
+                TestAssert.Equal(1, stoppedFired);
+
+                var editedEvents = new List<MacroEvent>
+                {
+                    new(keyE, MacroKeyAction.Down, 0),
+                    new(keyE, MacroKeyAction.Up, 50),
+                    new(keyE, MacroKeyAction.Down, 1500),
+                    new(keyE, MacroKeyAction.Up, 50)
+                };
+
+                var liveMacro = vm.SavedMacros[0];
+                var linkedFav = vm.Favourites.First(f => f.Kind == FavouriteKind.Macro && f.MacroId == liveMacro.Id);
+
+                vm.LoadFavouriteCommand.Execute(linkedFav);
+                vm.CompleteEditSavedMacro(liveMacro, editedEvents);
+
+                TestAssert.Equal(1600L, liveMacro.TotalDurationMs);
+                TestAssert.Equal(liveMacro.Summary, linkedFav.MacroSummary);
+                TestAssert.Equal("E", vm.SelectedPresetDetails!.Steps[0].InputLabel);
+                TestAssert.Equal(1500L, vm.SelectedPresetDetails.Steps[1].GapBeforeMs);
+            }
+
+            // Verify persisted edited events survived restart.
+            var reloaded = store.Load();
+            TestAssert.Equal("E", reloaded.General!.Macro.Macros[0].Events[0].Key!.DisplayName);
+            TestAssert.Equal(1500L, reloaded.General.Macro.Macros[0].Events[2].DelayFromPreviousMs);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    public void FavouriteFilterView_DefaultsToAllAndFiltersByKind()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"OnceMKBMacro_Filter_{Guid.NewGuid():N}");
+        var settingsPath = Path.Combine(tempDir, "settings.json");
+        var iconDir = Path.Combine(tempDir, "icons");
+
+        try
+        {
+            var keyF = new KeyBinding(0x46, 0x21, false, "F");
+            var keyG = new KeyBinding(0x47, 0x22, false, "G");
+            var macro = new MacroDefinition
+            {
+                Id = "macro-filter-1",
+                Name = "Test Macro",
+                Events = new List<MacroEvent>
+                {
+                    new(keyF, MacroKeyAction.Down, 0),
+                    new(keyF, MacroKeyAction.Up, 40)
+                }
+            };
+
+            var store = new SettingsStoreService(settingsPath);
+            var settings = AppSettings.CreateDefault();
+            var general = PresetConfiguration.CreateDefault();
+            general.Macro.Macros.Add(macro);
+            general.Favourites.Add(FavouritePresetHelper.CreateKeyFavourite("Key G", keyG));
+            general.Favourites.Add(FavouritePresetHelper.CreateSpamPresetFavourite("KB F", keyF, 0, 0, 100, false, 0, false, null));
+            general.Favourites.Add(FavouritePresetHelper.CreateMousePresetFavourite("Mouse L", MouseButtonKind.Left, MouseClickType.Single, false, 0, 0, 0, 0, 100, false, 0, false, null));
+            general.Favourites.Add(FavouritePresetHelper.CreateMacroFavourite("Macro 1", macro, MacroPlaybackMode.Once, 1));
+            settings.ApplyGeneralConfiguration(general);
+            store.Save(settings);
+
+            using var vm = new MainViewModel(
+                Dispatcher.CurrentDispatcher,
+                new DummySpamEngine(),
+                new DummyMouseSpamEngine(),
+                new DummyMacroRecorder(),
+                new DummyMacroPlayback(),
+                new DummyKeyboardHook(),
+                new DummyMouseHook(),
+                new DummyWindowFocus(),
+                new DummySoundFeedback(),
+                store,
+                new FakeAppDetection(),
+                new IconService(iconDir),
+                new ProfileManagerService(),
+                new PresetShareService());
+
+            TestAssert.Equal(FavouriteFilterKind.All, vm.ActiveFavouriteFilter);
+            TestAssert.True(vm.IsFilterAll);
+            TestAssert.Equal(4, vm.FilteredFavourites.Count);
+
+            vm.FilterKeyboardFavouritesCommand.Execute(null);
+            TestAssert.True(vm.IsFilterKeyboard);
+            TestAssert.Equal(2, vm.FilteredFavourites.Count);
+
+            vm.FilterMouseFavouritesCommand.Execute(null);
+            TestAssert.True(vm.IsFilterMouse);
+            TestAssert.Equal(1, vm.FilteredFavourites.Count);
+            TestAssert.Equal("Mouse L", vm.FilteredFavourites[0].Name);
+
+            vm.FilterMacroFavouritesCommand.Execute(null);
+            TestAssert.True(vm.IsFilterMacro);
+            TestAssert.Equal(1, vm.FilteredFavourites.Count);
+            TestAssert.Equal("Macro 1", vm.FilteredFavourites[0].Name);
+
+            vm.FilterAllFavouritesCommand.Execute(null);
+            TestAssert.True(vm.IsFilterAll);
+            TestAssert.Equal(4, vm.FilteredFavourites.Count);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    public void MultiActiveAndPerPresetHotkeys_RunMultiplePresetsConcurrentlyAndStopOnEmergency()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"OnceMKBMacro_Multi_{Guid.NewGuid():N}");
+        var settingsPath = Path.Combine(tempDir, "settings.json");
+        var iconDir = Path.Combine(tempDir, "icons");
+
+        try
+        {
+            var keyF = new KeyBinding(0x46, 0x21, false, "F");
+            var keyF7 = new KeyBinding(0x76, 0x41, false, "F7");
+            var keyF9 = new KeyBinding(0x78, 0x43, false, "F9");
+            var macro = new MacroDefinition
+            {
+                Id = "macro-multi-1",
+                Name = "Multi Macro",
+                Events = new List<MacroEvent>
+                {
+                    new(keyF, MacroKeyAction.Down, 0),
+                    new(keyF, MacroKeyAction.Up, 40)
+                }
+            };
+
+            var store = new SettingsStoreService(settingsPath);
+            var settings = AppSettings.CreateDefault();
+            var general = PresetConfiguration.CreateDefault();
+            general.Macro.Macros.Add(macro);
+            general.Favourites.Add(FavouritePresetHelper.CreateSpamPresetFavourite(
+                "KB Spam", keyF, 0, 0, 100, false, 0, false, null, holdKey: false, customTriggerHotkey: keyF7));
+            general.Favourites.Add(FavouritePresetHelper.CreateMousePresetFavourite(
+                "Mouse Click", MouseButtonKind.Left, MouseClickType.Single, false, 0, 0, 0, 0, 100, false, 0, false, null, customTriggerHotkey: keyF9));
+            general.Favourites.Add(FavouritePresetHelper.CreateMacroFavourite(
+                "Macro Run", macro, MacroPlaybackMode.LoopUntilStopped, 1, customTriggerHotkey: null));
+            settings.ApplyGeneralConfiguration(general);
+            store.Save(settings);
+
+            var kbEngine = new DummySpamEngine();
+            var mouseEngine = new DummyMouseSpamEngine();
+            var macroEngine = new DummyMacroPlayback();
+            var hook = new DummyKeyboardHook();
+
+            using var vm = new MainViewModel(
+                Dispatcher.CurrentDispatcher,
+                kbEngine,
+                mouseEngine,
+                new DummyMacroRecorder(),
+                macroEngine,
+                hook,
+                new DummyMouseHook(),
+                new DummyWindowFocus(),
+                new DummySoundFeedback(),
+                store,
+                new FakeAppDetection(),
+                new IconService(iconDir),
+                new ProfileManagerService(),
+                new PresetShareService());
+
+            var kbFav = vm.Favourites.First(f => f.Kind == FavouriteKind.SpamPreset);
+            var mouseFav = vm.Favourites.First(f => f.Kind == FavouriteKind.MousePreset);
+            var macroFav = vm.Favourites.First(f => f.Kind == FavouriteKind.Macro);
+
+            TestAssert.Equal("F7", kbFav.TriggerBadgeText);
+            TestAssert.Equal("F9", mouseFav.TriggerBadgeText);
+            TestAssert.Equal("F6", macroFav.TriggerBadgeText);
+
+            // Enable Multi-Active and activate all three presets (macroFav may already be auto-selected on startup).
+            vm.ToggleMultiSelectCommand.Execute(null);
+            TestAssert.True(vm.IsMultiSelectActive);
+
+            vm.LoadFavouriteCommand.Execute(kbFav);
+            vm.LoadFavouriteCommand.Execute(mouseFav);
+            if (!macroFav.IsSelected)
+            {
+                vm.LoadFavouriteCommand.Execute(macroFav);
+            }
+
+            TestAssert.True(kbFav.IsSelected);
+            TestAssert.True(mouseFav.IsSelected);
+            TestAssert.True(macroFav.IsSelected);
+            TestAssert.Equal(3, vm.ActiveFavouritesCount);
+            TestAssert.True(hook.RegisteredCustomHotkeys.Any(k => k.MatchesPhysicalKey(keyF7)));
+            TestAssert.True(hook.RegisteredCustomHotkeys.Any(k => k.MatchesPhysicalKey(keyF9)));
+
+            // Trigger each preset independently and concurrently.
+            hook.SimulateCustomHotkey(keyF7);
+            TestAssert.True(kbEngine.IsRunning);
+            TestAssert.True(kbFav.IsRunning);
+            TestAssert.False(mouseEngine.IsRunning);
+            TestAssert.False(macroEngine.IsPlaying);
+
+            hook.SimulateCustomHotkey(keyF9);
+            TestAssert.True(kbEngine.IsRunning);
+            TestAssert.True(mouseEngine.IsRunning);
+            TestAssert.True(mouseFav.IsRunning);
+            TestAssert.False(macroEngine.IsPlaying);
+
+            hook.SimulateTrigger(); // Default F6 starts the macro preset.
+            TestAssert.True(kbEngine.IsRunning);
+            TestAssert.True(mouseEngine.IsRunning);
+            TestAssert.True(macroEngine.IsPlaying);
+            TestAssert.True(macroFav.IsRunning);
+
+            // Pressing F9 again toggles only the Mouse preset off.
+            hook.SimulateCustomHotkey(keyF9);
+            TestAssert.True(kbEngine.IsRunning);
+            TestAssert.False(mouseEngine.IsRunning);
+            TestAssert.False(mouseFav.IsRunning);
+            TestAssert.True(macroEngine.IsPlaying);
+
+            // Global Emergency Stop stops everything.
+            hook.SimulateEmergencyStop();
+            TestAssert.False(kbEngine.IsRunning);
+            TestAssert.False(mouseEngine.IsRunning);
+            TestAssert.False(macroEngine.IsPlaying);
+            TestAssert.False(kbFav.IsRunning);
+            TestAssert.False(mouseFav.IsRunning);
+            TestAssert.False(macroFav.IsRunning);
+
+            // Turning Multi-Active off collapses selection to one preset.
+            vm.ToggleMultiSelectCommand.Execute(null);
+            TestAssert.False(vm.IsMultiSelectActive);
+            TestAssert.Equal(1, vm.ActiveFavouritesCount);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    public void PerPresetHotkey_RejectsEmergencyStopAndTargetKeyConflicts_AndPersistsAcrossRestart()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"OnceMKBMacro_PresetKey_{Guid.NewGuid():N}");
+        var settingsPath = Path.Combine(tempDir, "settings.json");
+        var iconDir = Path.Combine(tempDir, "icons");
+
+        try
+        {
+            var keyF = new KeyBinding(0x46, 0x21, false, "F");
+            var keyF7 = new KeyBinding(0x76, 0x41, false, "F7");
+            var keyF8 = new KeyBinding(0x77, 0x42, false, "F8");
+
+            // Validator checks.
+            var emergConflict = KeyConflictValidator.ValidatePresetTrigger(keyF8, keyF, keyF8);
+            TestAssert.False(emergConflict.IsValid);
+
+            var targetConflict = KeyConflictValidator.ValidatePresetTrigger(keyF, keyF, keyF8);
+            TestAssert.False(targetConflict.IsValid);
+
+            var validCustom = KeyConflictValidator.ValidatePresetTrigger(keyF7, keyF, keyF8);
+            TestAssert.True(validCustom.IsValid);
+
+            var store = new SettingsStoreService(settingsPath);
+            var settings = AppSettings.CreateDefault();
+            var general = PresetConfiguration.CreateDefault();
+            general.Favourites.Add(FavouritePresetHelper.CreateSpamPresetFavourite(
+                "KB F", keyF, 0, 0, 100, false, 0, false, null));
+            settings.ApplyGeneralConfiguration(general);
+            store.Save(settings);
+
+            var hook = new DummyKeyboardHook();
+            using (var vm = new MainViewModel(
+                Dispatcher.CurrentDispatcher,
+                new DummySpamEngine(),
+                new DummyMouseSpamEngine(),
+                new DummyMacroRecorder(),
+                new DummyMacroPlayback(),
+                hook,
+                new DummyMouseHook(),
+                new DummyWindowFocus(),
+                new DummySoundFeedback(),
+                store,
+                new FakeAppDetection(),
+                new IconService(iconDir),
+                new ProfileManagerService(),
+                new PresetShareService()))
+            {
+                var kbFav = vm.Favourites[0];
+                vm.LoadFavouriteCommand.Execute(kbFav);
+
+                // Attempt to bind global emergency stop (F8) -> rejected.
+                vm.StartCapturePresetTriggerCommand.Execute(null);
+                hook.SimulateCapture(keyF8);
+                TestAssert.True(vm.HasValidationMessage);
+                TestAssert.Null(kbFav.CustomTriggerHotkey);
+
+                // Attempt to bind target key (F) -> rejected.
+                vm.StartCapturePresetTriggerCommand.Execute(null);
+                hook.SimulateCapture(keyF);
+                TestAssert.True(vm.HasValidationMessage);
+                TestAssert.Null(kbFav.CustomTriggerHotkey);
+
+                // Bind valid key (F7) -> accepted and updated on badge + details.
+                vm.StartCapturePresetTriggerCommand.Execute(null);
+                hook.SimulateCapture(keyF7);
+                TestAssert.False(vm.HasValidationMessage);
+                TestAssert.NotNull(kbFav.CustomTriggerHotkey);
+                TestAssert.Equal("F7", kbFav.CustomTriggerHotkey!.DisplayName);
+                TestAssert.Equal("F7", kbFav.TriggerBadgeText);
+            }
+
+            // Reload from disk and verify custom trigger persisted.
+            var reloaded = store.Load();
+            TestAssert.NotNull(reloaded.General!.Favourites[0].CustomTriggerHotkey);
+            TestAssert.Equal("F7", reloaded.General.Favourites[0].CustomTriggerHotkey!.DisplayName);
         }
         finally
         {

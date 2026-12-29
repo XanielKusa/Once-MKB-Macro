@@ -263,7 +263,8 @@ public sealed class SettingsStoreService : ISettingsStoreService
                     ? f.MacroPlaybackMode
                     : null,
                 MacroRepeatCount = f.MacroRepeatCount.HasValue ? Math.Max(1, f.MacroRepeatCount.Value) : null,
-                MacroSummary = f.MacroSummary
+                MacroSummary = f.MacroSummary,
+                CustomTriggerHotkey = IsValidKey(f.CustomTriggerHotkey) ? f.CustomTriggerHotkey : null
             })
             .ToList();
 

@@ -2,6 +2,23 @@
 
 All notable changes to **Once MKB Macro** are documented here and synced with [GitHub Releases](https://github.com/XanielKusa/Once-MKB-Macro/releases) for the in-app Changelog viewer.
 
+## v0.2.1 — 2026-12-29
+
+### Added
+- **Macro Step & Gap Editor:** Edit saved macros and newly recorded drafts before saving — modify pressed keyboard keys or mouse buttons (with X/Y coordinates) and manually adjust gaps between presses in seconds and milliseconds (capped at 60 seconds).
+- **Recording Screen Overlay & Auto-Focus Workflow:** Starting macro recording minimizes Once MKB Macro, focuses the window behind it, displays a click-through red screen border and a non-activating top-center pill (`Press <Trigger> to stop` + live counter + clickable **Stop** button excluded from recorded mouse clicks), and restores Once MKB Macro on stop to edit, save, or discard.
+- **Dedicated Settings Window:** Added a top-bar **Settings** button (cog icon + `"Settings"`) opening an extensible Settings window housing **Global Hotkeys** (`Default Start / Stop Trigger` and `Global Emergency Stop`) and **Application Preferences** (toggle sound cues, minimize to tray, settings folder).
+- **Per-Preset Start / Stop Hotkeys:** Every Keyboard, Mouse, and Macro preset can bind its own Start / Stop trigger key (with `↺` reset to global default) directly from its editor card while keeping Emergency Stop strictly global; each preset card in the Favourites list displays its Start / Stop keycap badge (blue accent for custom triggers, green border + dot while running) with conflict checks against Emergency Stop and keyboard target keys.
+- **Multi-Active Preset Selection & Concurrent Execution:** Added a **Multi-Active** toggle at the top of the Favourites list to keep multiple presets active and highlighted simultaneously, allowing Keyboard, Mouse, and Macro presets to be toggled independently and run concurrently via their assigned triggers (with global Emergency Stop stopping everything).
+- **Preset List Filter View:** Added **All | Keyboard | Mouse | Macro** filter buttons (default **All**) above the saved presets list.
+- **Expanded Automated Test Suite:** Expanded from 68 to 76 passing zero-dependency tests covering macro step/gap editing, recording lifecycle events, preset filter views, multi-active concurrent execution, and per-preset hotkey validation & persistence.
+
+### Changed
+- **Cleaner Main Workspace Layout:** Moved Global Hotkeys, sound cue, and minimize-to-tray controls into the new Settings window, leaving `WINDOW FOCUS FILTER` in the left column and rearranging `KEY TO SPAM / HOLD` into a balanced two-column card alongside `PRESET START / STOP`.
+- **Safe Capture Cleanup:** Closing the Settings window automatically cancels any in-progress hotkey rebind capture.
+
+---
+
 ## v0.2 — 2026-12-28
 
 ### Added

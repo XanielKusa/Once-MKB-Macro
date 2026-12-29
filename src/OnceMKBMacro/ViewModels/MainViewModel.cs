@@ -24,6 +24,14 @@ public enum AppWorkMode
     MacroRecorder
 }
 
+public enum FavouriteFilterKind
+{
+    All,
+    Keyboard,
+    Mouse,
+    Macro
+}
+
 /// <summary>
 /// Main ViewModel coordinating keyboard spammer, separate mouse auto-clicker,
 /// macro record/playback, global hotkeys, window-focus gating, and %AppData% persistence.
@@ -100,6 +108,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     // Favourites & Macros
     private string _newFavouriteName = string.Empty;
+    private FavouriteFilterKind _activeFavouriteFilter = FavouriteFilterKind.All;
+    private bool _isMultiSelectActive;
+    private KeyBinding? _presetTriggerHotkey;
+    private string? _runningKeyboardFavouriteId;
+    private string? _runningMouseFavouriteId;
+    private string? _runningMacroFavouriteId;
     private FavouriteItem? _selectedFavourite;
     private SelectedPresetDetails? _selectedPresetDetails;
     private MacroDefinition? _selectedMacro;
@@ -128,6 +142,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public event Action? OpenImportCodeRequested;
     public event Action<string, PresetShareEncodeResult>? ShareCodeCopied;
     public event Action<FavouriteItem>? EditFavouriteRequested;
+    public event Action? RecordingStarted;
+    public event Action? RecordingStopped;
+    public event Action<MacroDefinition>? EditSavedMacroRequested;
+    public event Action<string, IReadOnlyList<MacroEvent>>? EditDraftMacroRequested;
 
     public MainViewModel(
         Dispatcher dispatcher,
@@ -167,6 +185,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         OpenWindows = new ObservableCollection<WindowInfo>();
         Favourites = new ObservableCollection<FavouriteItem>();
+        FilteredFavourites = new ObservableCollection<FavouriteItem>();
         SavedMacros = new ObservableCollection<MacroDefinition>();
         RunningApps = new ObservableCollection<DetectedAppInfo>();
         AvailableProfiles = new ObservableCollection<ProfileDisplayItem>();
@@ -204,8 +223,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         StartCaptureTargetKeyCommand = new RelayCommand(() => BeginCapture(KeyAssignmentRole.TargetKey));
         StartCaptureTriggerCommand = new RelayCommand(() => BeginCapture(KeyAssignmentRole.TriggerHotkey));
         StartCaptureEmergencyStopCommand = new RelayCommand(() => BeginCapture(KeyAssignmentRole.EmergencyStopHotkey));
+        StartCapturePresetTriggerCommand = new RelayCommand(() => BeginCapture(KeyAssignmentRole.PresetTriggerHotkey));
+        ResetPresetTriggerCommand = new RelayCommand(ResetPresetTriggerHotkey);
         CancelCaptureCommand = new RelayCommand(CancelCapture);
         RefreshWindowsCommand = new RelayCommand(RefreshOpenWindows);
+
+        ToggleMultiSelectCommand = new RelayCommand(() => IsMultiSelectActive = !IsMultiSelectActive);
+        FilterAllFavouritesCommand = new RelayCommand(() => ActiveFavouriteFilter = FavouriteFilterKind.All);
+        FilterKeyboardFavouritesCommand = new RelayCommand(() => ActiveFavouriteFilter = FavouriteFilterKind.Keyboard);
+        FilterMouseFavouritesCommand = new RelayCommand(() => ActiveFavouriteFilter = FavouriteFilterKind.Mouse);
+        FilterMacroFavouritesCommand = new RelayCommand(() => ActiveFavouriteFilter = FavouriteFilterKind.Macro);
 
         PickMousePositionCommand = new RelayCommand(BeginMousePositionPick);
         CancelMousePositionPickCommand = new RelayCommand(CancelMousePositionPick);
@@ -225,6 +252,21 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         ToggleRecordCommand = new RelayCommand(ToggleRecord);
         SaveRecordedMacroCommand = new RelayCommand(SaveRecordedMacro);
         DiscardRecordedDraftCommand = new RelayCommand(DiscardRecordedDraft);
+        EditRecordedDraftCommand = new RelayCommand(() =>
+        {
+            if (_draftEvents is { Count: > 0 })
+            {
+                var name = string.IsNullOrWhiteSpace(_newMacroName) ? $"Macro {SavedMacros.Count + 1}" : _newMacroName.Trim();
+                EditDraftMacroRequested?.Invoke(name, _draftEvents.ToList());
+            }
+        });
+        EditSelectedMacroCommand = new RelayCommand(() =>
+        {
+            if (_selectedMacro is not null)
+            {
+                EditSavedMacroRequested?.Invoke(_selectedMacro);
+            }
+        });
         RenameSelectedMacroCommand = new RelayCommand(RenameSelectedMacro);
         DeleteMacroCommand = new RelayCommand<MacroDefinition>(DeleteMacro);
 
@@ -244,8 +286,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         _keyboardHook.TriggerPressed += OnTriggerHotkeyPressed;
         _keyboardHook.EmergencyStopPressed += OnEmergencyStopHotkeyPressed;
+        _keyboardHook.CustomHotkeyPressed += OnCustomHotkeyPressed;
         _keyboardHook.PhysicalKeyEvent += OnPhysicalKeyEvent;
         _keyboardHook.UpdateHotkeys(_triggerHotkey, _emergencyStopHotkey);
+        SyncCustomHotkeysToHook();
         _keyboardHook.Install();
 
         _mouseHook.PhysicalMouseEvent += OnPhysicalMouseEvent;
@@ -265,6 +309,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public ObservableCollection<WindowInfo> OpenWindows { get; }
     public ObservableCollection<FavouriteItem> Favourites { get; }
+    public ObservableCollection<FavouriteItem> FilteredFavourites { get; }
     public ObservableCollection<MacroDefinition> SavedMacros { get; }
     public ObservableCollection<DetectedAppInfo> RunningApps { get; }
     public ObservableCollection<ProfileDisplayItem> AvailableProfiles { get; }
@@ -292,7 +337,14 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public RelayCommand StartCaptureTargetKeyCommand { get; }
     public RelayCommand StartCaptureTriggerCommand { get; }
     public RelayCommand StartCaptureEmergencyStopCommand { get; }
+    public RelayCommand StartCapturePresetTriggerCommand { get; }
+    public RelayCommand ResetPresetTriggerCommand { get; }
     public RelayCommand CancelCaptureCommand { get; }
+    public RelayCommand ToggleMultiSelectCommand { get; }
+    public RelayCommand FilterAllFavouritesCommand { get; }
+    public RelayCommand FilterKeyboardFavouritesCommand { get; }
+    public RelayCommand FilterMouseFavouritesCommand { get; }
+    public RelayCommand FilterMacroFavouritesCommand { get; }
     public RelayCommand RefreshWindowsCommand { get; }
     public RelayCommand PickMousePositionCommand { get; }
     public RelayCommand CancelMousePositionPickCommand { get; }
@@ -309,6 +361,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public RelayCommand ToggleRecordCommand { get; }
     public RelayCommand SaveRecordedMacroCommand { get; }
     public RelayCommand DiscardRecordedDraftCommand { get; }
+    public RelayCommand EditRecordedDraftCommand { get; }
+    public RelayCommand EditSelectedMacroCommand { get; }
     public RelayCommand RenameSelectedMacroCommand { get; }
     public RelayCommand<MacroDefinition> DeleteMacroCommand { get; }
 
@@ -863,13 +917,34 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             if (SetField(ref _triggerHotkey, value))
             {
                 OnPropertyChanged(nameof(TriggerHotkeyDisplay));
+                OnPropertyChanged(nameof(PresetTriggerHotkeyDisplay));
                 OnPropertyChanged(nameof(ToggleButtonText));
                 OnPropertyChanged(nameof(FooterHintText));
+                OnPropertyChanged(nameof(RecordingStatusText));
             }
         }
     }
 
     public string TriggerHotkeyDisplay => _triggerHotkey.DisplayName;
+
+    public KeyBinding? PresetTriggerHotkey
+    {
+        get => _presetTriggerHotkey;
+        private set
+        {
+            if (SetField(ref _presetTriggerHotkey, value))
+            {
+                OnPropertyChanged(nameof(PresetTriggerHotkeyDisplay));
+                OnPropertyChanged(nameof(HasCustomPresetTriggerHotkey));
+                OnPropertyChanged(nameof(PresetTriggerStatusHint));
+                OnPropertyChanged(nameof(ToggleButtonText));
+            }
+        }
+    }
+
+    public string PresetTriggerHotkeyDisplay => _presetTriggerHotkey?.DisplayName ?? _triggerHotkey.DisplayName;
+    public bool HasCustomPresetTriggerHotkey => _presetTriggerHotkey is not null;
+    public string PresetTriggerStatusHint => HasCustomPresetTriggerHotkey ? "Custom" : "Global default";
 
     public KeyBinding EmergencyStopHotkey
     {
@@ -889,11 +964,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool IsCapturingTargetKey => _activeCaptureRole == KeyAssignmentRole.TargetKey;
     public bool IsCapturingTrigger => _activeCaptureRole == KeyAssignmentRole.TriggerHotkey;
     public bool IsCapturingEmergencyStop => _activeCaptureRole == KeyAssignmentRole.EmergencyStopHotkey;
+    public bool IsCapturingPresetTrigger => _activeCaptureRole == KeyAssignmentRole.PresetTriggerHotkey;
     public bool IsCapturingAny => _activeCaptureRole is not null;
 
     public string SetTargetKeyButtonText => IsCapturingTargetKey ? "Press any key…" : "Set Key";
     public string RebindTriggerButtonText => IsCapturingTrigger ? "Press any key…" : "Rebind";
     public string RebindEmergencyButtonText => IsCapturingEmergencyStop ? "Press any key…" : "Rebind";
+    public string SetPresetTriggerButtonText => IsCapturingPresetTrigger ? "Press key…" : "Set";
 
     public bool OnlyWhenWindowFocused
     {
@@ -972,7 +1049,64 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public bool HasFavourites => Favourites.Count > 0;
     public bool IsFavouritesEmpty => Favourites.Count == 0;
+    public bool IsFilteredFavouritesEmpty => !IsFavouritesEmpty && FilteredFavourites.Count == 0;
     public string FavouritesCountLabel => Favourites.Count == 1 ? "1 saved" : $"{Favourites.Count} saved";
+
+    public FavouriteFilterKind ActiveFavouriteFilter
+    {
+        get => _activeFavouriteFilter;
+        set
+        {
+            if (SetField(ref _activeFavouriteFilter, value))
+            {
+                RefreshFilteredFavourites();
+                OnPropertyChanged(nameof(IsFilterAll));
+                OnPropertyChanged(nameof(IsFilterKeyboard));
+                OnPropertyChanged(nameof(IsFilterMouse));
+                OnPropertyChanged(nameof(IsFilterMacro));
+                OnPropertyChanged(nameof(IsFilteredFavouritesEmpty));
+                OnPropertyChanged(nameof(FavouritesFilterEmptyMessage));
+            }
+        }
+    }
+
+    public bool IsFilterAll => _activeFavouriteFilter == FavouriteFilterKind.All;
+    public bool IsFilterKeyboard => _activeFavouriteFilter == FavouriteFilterKind.Keyboard;
+    public bool IsFilterMouse => _activeFavouriteFilter == FavouriteFilterKind.Mouse;
+    public bool IsFilterMacro => _activeFavouriteFilter == FavouriteFilterKind.Macro;
+
+    public string FavouritesFilterEmptyMessage => _activeFavouriteFilter switch
+    {
+        FavouriteFilterKind.Keyboard => "No keyboard presets saved yet.",
+        FavouriteFilterKind.Mouse => "No mouse presets saved yet.",
+        FavouriteFilterKind.Macro => "No macros saved yet.",
+        _ => "No favourites saved yet."
+    };
+
+    public bool IsMultiSelectActive
+    {
+        get => _isMultiSelectActive;
+        set
+        {
+            if (SetField(ref _isMultiSelectActive, value))
+            {
+                if (!value)
+                {
+                    CollapseMultiSelectionToSingle();
+                }
+
+                NotifyMultiSelectProperties();
+                SyncCustomHotkeysToHook();
+                NotifyStatusProperties();
+            }
+        }
+    }
+
+    public int ActiveFavouritesCount => Favourites.Count(f => f.IsSelected);
+
+    public string MultiSelectButtonText => IsMultiSelectActive
+        ? (ActiveFavouritesCount > 0 ? $"Multi ({ActiveFavouritesCount})" : "Multi: ON")
+        : "Multi-Active";
 
     public FavouriteItem? SelectedFavourite
     {
@@ -981,12 +1115,23 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             if (ReferenceEquals(_selectedFavourite, value))
             {
+                if (!_isMultiSelectActive && value is not null)
+                {
+                    value.IsSelected = true;
+                }
+
                 return;
             }
 
-            if (_selectedFavourite is not null)
+            if (!_isMultiSelectActive)
             {
-                _selectedFavourite.IsSelected = false;
+                foreach (var fav in Favourites)
+                {
+                    if (!ReferenceEquals(fav, value))
+                    {
+                        fav.IsSelected = false;
+                    }
+                }
             }
 
             _selectedFavourite = value;
@@ -996,6 +1141,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             }
 
             OnPropertyChanged();
+            NotifyMultiSelectProperties();
         }
     }
 
@@ -1024,6 +1170,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool IsRecording => _macroRecorder.IsRecording;
     public bool HasRecordedDraft => !IsRecording && _draftEvents is not null && _draftEvents.Count > 0;
     public string RecordButtonText => IsRecording ? "Stop Recording" : "Record Macro";
+
+    public string RecordingOverlayCounterText
+    {
+        get
+        {
+            var p = _recordingPressCount == 1 ? "1 input" : $"{_recordingPressCount} inputs";
+            return $"{p} • {MacroDefinition.FormatDuration(_recordingDurationMs)}";
+        }
+    }
 
     public string RecordingStatusText
     {
@@ -1223,6 +1378,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 return $"Recording inputs… press {_triggerHotkey.DisplayName} or Stop Recording when done";
             }
 
+            var runningEngines = new List<string>();
+            if (_spamEngine.IsRunning) runningEngines.Add("Keyboard");
+            if (_mouseSpamEngine.IsRunning) runningEngines.Add("Mouse");
+            if (_macroPlayback.IsPlaying) runningEngines.Add("Macro");
+
+            if (runningEngines.Count > 1)
+            {
+                return $"Multiple presets running ({string.Join(" + ", runningEngines)}) — press {_emergencyStopHotkey.DisplayName} for Emergency Stop";
+            }
+
             if (_spamEngine.IsRunning)
             {
                 if (_spamEngine.IsPausedForFocus)
@@ -1230,9 +1395,19 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                     return PausedWindowMessage(_keyboardHoldMode ? "Key hold" : "Spammer");
                 }
 
-                return _keyboardHoldMode
-                    ? $"Holding '{_targetKey.DisplayName}' down — press {_triggerHotkey.DisplayName} to release"
-                    : $"Spamming '{_targetKey.DisplayName}' every {EffectiveRangeSummary}";
+                var kbFav = _runningKeyboardFavouriteId is not null
+                    ? Favourites.FirstOrDefault(f => f.Id == _runningKeyboardFavouriteId)
+                    : null;
+                var stopKey = kbFav is not null
+                    ? (kbFav.CustomTriggerHotkey?.DisplayName ?? _triggerHotkey.DisplayName)
+                    : PresetTriggerHotkeyDisplay;
+                var keyLabel = kbFav?.TargetKey?.DisplayName ?? _targetKey.DisplayName;
+                var isHold = kbFav is not null ? kbFav.HoldKey : _keyboardHoldMode;
+                var prefix = kbFav is not null ? $"[{kbFav.Name}] " : string.Empty;
+
+                return isHold
+                    ? $"{prefix}Holding '{keyLabel}' down — press {stopKey} to release"
+                    : $"{prefix}Spamming '{keyLabel}' every {EffectiveRangeSummary}";
             }
 
             if (_mouseSpamEngine.IsRunning)
@@ -1242,9 +1417,23 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                     return PausedWindowMessage(_selectedMouseClickType == MouseClickType.Hold ? "Mouse hold" : "Mouse clicker");
                 }
 
-                return _selectedMouseClickType == MouseClickType.Hold
-                    ? $"Holding '{_selectedMouseButtonOption.DisplayName}' down — press {_triggerHotkey.DisplayName} to release"
-                    : $"Clicking '{_selectedMouseButtonOption.DisplayName}' every {MouseEffectiveRangeSummary}";
+                var mFav = _runningMouseFavouriteId is not null
+                    ? Favourites.FirstOrDefault(f => f.Id == _runningMouseFavouriteId)
+                    : null;
+                var stopKey = mFav is not null
+                    ? (mFav.CustomTriggerHotkey?.DisplayName ?? _triggerHotkey.DisplayName)
+                    : PresetTriggerHotkeyDisplay;
+                var btnLabel = mFav is not null
+                    ? MouseButtonLabels.GetDisplayName(mFav.MouseButton ?? MouseButtonKind.Left)
+                    : _selectedMouseButtonOption.DisplayName;
+                var isHold = mFav is not null
+                    ? mFav.MouseClickType == MouseClickType.Hold
+                    : _selectedMouseClickType == MouseClickType.Hold;
+                var prefix = mFav is not null ? $"[{mFav.Name}] " : string.Empty;
+
+                return isHold
+                    ? $"{prefix}Holding '{btnLabel}' down — press {stopKey} to release"
+                    : $"{prefix}Clicking '{btnLabel}' every {MouseEffectiveRangeSummary}";
             }
 
             if (_macroPlayback.IsPlaying)
@@ -1254,23 +1443,27 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                     return PausedWindowMessage("Macro");
                 }
 
-                var macroName = _selectedMacro?.Name ?? "macro";
+                var macFav = _runningMacroFavouriteId is not null
+                    ? Favourites.FirstOrDefault(f => f.Id == _runningMacroFavouriteId)
+                    : null;
+                var macroName = macFav?.Name ?? _selectedMacro?.Name ?? "macro";
                 return _playbackTotalIterations.HasValue
                     ? $"Playing '{macroName}' (pass {_playbackIteration}/{_playbackTotalIterations})"
                     : $"Looping '{macroName}' (pass {_playbackIteration})";
             }
 
+            var activeTrigger = PresetTriggerHotkeyDisplay;
             return _activeMode switch
             {
                 AppWorkMode.MouseClicker => _selectedMouseClickType == MouseClickType.Hold
-                    ? $"Hold ready ({_selectedMouseButtonOption.DisplayName}) — press {_triggerHotkey.DisplayName} to hold"
-                    : $"Mouse ready ({_selectedMouseButtonOption.DisplayName}) — press {_triggerHotkey.DisplayName} to start",
+                    ? $"Hold ready ({_selectedMouseButtonOption.DisplayName}) — press {activeTrigger} to hold"
+                    : $"Mouse ready ({_selectedMouseButtonOption.DisplayName}) — press {activeTrigger} to start",
                 AppWorkMode.MacroRecorder => _selectedMacro is not null
-                    ? $"Macro ready: '{_selectedMacro.Name}' — press {_triggerHotkey.DisplayName} to play"
+                    ? $"Macro ready: '{_selectedMacro.Name}' — press {activeTrigger} to play"
                     : "Record or select a macro below, then press Start",
                 _ => _keyboardHoldMode
-                    ? $"Hold ready ('{_targetKey.DisplayName}') — press {_triggerHotkey.DisplayName} to hold"
-                    : $"Ready — press {_triggerHotkey.DisplayName} anytime to start"
+                    ? $"Hold ready ('{_targetKey.DisplayName}') — press {activeTrigger} to hold"
+                    : $"Ready — press {activeTrigger} anytime to start"
             };
         }
     }
@@ -1303,13 +1496,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             }
 
             return _activeMode == AppWorkMode.MacroRecorder
-                ? $"Play ({_triggerHotkey.DisplayName})"
-                : $"Start ({_triggerHotkey.DisplayName})";
+                ? $"Play ({PresetTriggerHotkeyDisplay})"
+                : $"Start ({PresetTriggerHotkeyDisplay})";
         }
     }
 
     public string FooterHintText =>
-        $"Start/Stop: {_triggerHotkey.DisplayName}  •  Emergency Stop: {_emergencyStopHotkey.DisplayName}";
+        $"Default Start/Stop: {_triggerHotkey.DisplayName}  •  Emergency Stop: {_emergencyStopHotkey.DisplayName}";
 
     public long PressCount
     {
@@ -1546,8 +1739,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
 
         _draftEvents = null;
+        _runningKeyboardFavouriteId = null;
+        _runningMouseFavouriteId = null;
+        _runningMacroFavouriteId = null;
+        PresetTriggerHotkey = SelectedFavourite?.CustomTriggerHotkey;
+        RefreshAllFavouriteTriggerBadges();
+        RefreshRunningFavouriteFlags();
+        RefreshFilteredFavourites();
+        SyncCustomHotkeysToHook();
         ValidationMessage = null;
         NotifyFavouritesProperties();
+        NotifyMultiSelectProperties();
         NotifyMacroCollectionProperties();
         NotifyRecordingProperties();
         NotifyStatusProperties();
@@ -2245,10 +2447,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void SaveKeyFavourite()
     {
-        var item = FavouritePresetHelper.CreateKeyFavourite(_newFavouriteName, _targetKey);
+        var item = FavouritePresetHelper.CreateKeyFavourite(_newFavouriteName, _targetKey, _presetTriggerHotkey);
+        item.RefreshTriggerDisplay(_triggerHotkey.DisplayName);
         Favourites.Insert(0, item);
         NewFavouriteName = string.Empty;
         ValidationMessage = null;
+        RefreshFilteredFavourites();
+        SyncCustomHotkeysToHook();
         NotifyFavouritesProperties();
         SaveSettingsNow();
     }
@@ -2266,11 +2471,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             ParseNonNegativeInt(_randomOffsetMsText),
             _onlyWhenWindowFocused,
             processName,
-            _keyboardHoldMode);
+            _keyboardHoldMode,
+            _presetTriggerHotkey);
 
+        item.RefreshTriggerDisplay(_triggerHotkey.DisplayName);
         Favourites.Insert(0, item);
         NewFavouriteName = string.Empty;
         ValidationMessage = null;
+        RefreshFilteredFavourites();
+        SyncCustomHotkeysToHook();
         NotifyFavouritesProperties();
         SaveSettingsNow();
     }
@@ -2291,11 +2500,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             _mouseRandomOffsetEnabled,
             ParseNonNegativeInt(_mouseRandomOffsetMsText),
             _onlyWhenWindowFocused,
-            processName);
+            processName,
+            _presetTriggerHotkey);
 
+        item.RefreshTriggerDisplay(_triggerHotkey.DisplayName);
         Favourites.Insert(0, item);
         NewFavouriteName = string.Empty;
         ValidationMessage = null;
+        RefreshFilteredFavourites();
+        SyncCustomHotkeysToHook();
         NotifyFavouritesProperties();
         SaveSettingsNow();
     }
@@ -2313,11 +2526,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             _newFavouriteName,
             _selectedMacro,
             _selectedPlaybackMode,
-            repeatCount);
+            repeatCount,
+            _presetTriggerHotkey);
 
+        item.RefreshTriggerDisplay(_triggerHotkey.DisplayName);
         Favourites.Insert(0, item);
         NewFavouriteName = string.Empty;
         ValidationMessage = null;
+        RefreshFilteredFavourites();
+        SyncCustomHotkeysToHook();
         NotifyFavouritesProperties();
         SaveSettingsNow();
     }
@@ -2329,7 +2546,82 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
 
+        if (_isMultiSelectActive)
+        {
+            ToggleMultiActiveFavourite(item);
+            return;
+        }
+
         StopAllActiveOperations();
+
+        if (!TryHydrateEditorFromFavourite(item, out var linkedMacro))
+        {
+            return;
+        }
+
+        SelectedFavourite = item;
+        PresetTriggerHotkey = item.CustomTriggerHotkey;
+        SelectedPresetDetails = PresetDetailFormatter.BuildDetails(item, linkedMacro, _replayMouseAtRecordedPosition);
+        ValidateFocusSelection();
+        SyncCustomHotkeysToHook();
+        NotifyMultiSelectProperties();
+        NotifyStatusProperties();
+        SaveSettingsNow();
+    }
+
+    private void ToggleMultiActiveFavourite(FavouriteItem item)
+    {
+        if (item.IsSelected)
+        {
+            item.IsSelected = false;
+            StopEngineForFavourite(item.Id);
+
+            if (ReferenceEquals(_selectedFavourite, item))
+            {
+                var nextActive = Favourites.FirstOrDefault(f => f.IsSelected);
+                _selectedFavourite = nextActive;
+                OnPropertyChanged(nameof(SelectedFavourite));
+
+                if (nextActive is not null && TryHydrateEditorFromFavourite(nextActive, out var nextMacro))
+                {
+                    PresetTriggerHotkey = nextActive.CustomTriggerHotkey;
+                    SelectedPresetDetails = PresetDetailFormatter.BuildDetails(nextActive, nextMacro, _replayMouseAtRecordedPosition);
+                }
+                else
+                {
+                    PresetTriggerHotkey = null;
+                    SelectedPresetDetails = null;
+                }
+            }
+
+            RefreshRunningFavouriteFlags();
+            SyncCustomHotkeysToHook();
+            NotifyMultiSelectProperties();
+            NotifyStatusProperties();
+            SaveSettingsNow();
+            return;
+        }
+
+        if (!TryHydrateEditorFromFavourite(item, out var linkedMacro))
+        {
+            return;
+        }
+
+        item.IsSelected = true;
+        _selectedFavourite = item;
+        OnPropertyChanged(nameof(SelectedFavourite));
+        PresetTriggerHotkey = item.CustomTriggerHotkey;
+        SelectedPresetDetails = PresetDetailFormatter.BuildDetails(item, linkedMacro, _replayMouseAtRecordedPosition);
+        ValidateFocusSelection();
+        SyncCustomHotkeysToHook();
+        NotifyMultiSelectProperties();
+        NotifyStatusProperties();
+        SaveSettingsNow();
+    }
+
+    private bool TryHydrateEditorFromFavourite(FavouriteItem item, out MacroDefinition? linkedMacro)
+    {
+        linkedMacro = null;
 
         if (item.Kind == FavouriteKind.Macro)
         {
@@ -2337,9 +2629,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             if (targetMacro is null)
             {
                 ValidationMessage = $"Macro for favourite '{item.Name}' no longer exists.";
-                return;
+                return false;
             }
 
+            linkedMacro = targetMacro;
             _isHydrating = true;
             try
             {
@@ -2354,11 +2647,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 _isHydrating = false;
             }
 
-            SelectedFavourite = item;
-            SelectedPresetDetails = PresetDetailFormatter.BuildDetails(item, targetMacro, _replayMouseAtRecordedPosition);
-            NotifyStatusProperties();
-            SaveSettingsNow();
-            return;
+            return true;
         }
 
         var (isValid, errorMessage) = FavouritePresetHelper.ValidateFavouriteLoad(
@@ -2369,7 +2658,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         if (!isValid)
         {
             ValidationMessage = errorMessage;
-            return;
+            return false;
         }
 
         _isHydrating = true;
@@ -2419,11 +2708,62 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             _isHydrating = false;
         }
 
-        SelectedFavourite = item;
-        SelectedPresetDetails = PresetDetailFormatter.BuildDetails(item, null, _replayMouseAtRecordedPosition);
-        ValidateFocusSelection();
-        NotifyStatusProperties();
-        SaveSettingsNow();
+        return true;
+    }
+
+    private void CollapseMultiSelectionToSingle()
+    {
+        var keep = _selectedFavourite is { IsSelected: true }
+            ? _selectedFavourite
+            : Favourites.FirstOrDefault(f => f.IsSelected);
+
+        foreach (var fav in Favourites)
+        {
+            var shouldKeep = ReferenceEquals(fav, keep);
+            if (fav.IsSelected != shouldKeep)
+            {
+                fav.IsSelected = shouldKeep;
+                if (!shouldKeep)
+                {
+                    StopEngineForFavourite(fav.Id);
+                }
+            }
+        }
+
+        _selectedFavourite = keep;
+        OnPropertyChanged(nameof(SelectedFavourite));
+        PresetTriggerHotkey = keep?.CustomTriggerHotkey;
+        RefreshRunningFavouriteFlags();
+    }
+
+    private void StopEngineForFavourite(string favouriteId)
+    {
+        if (_runningKeyboardFavouriteId == favouriteId)
+        {
+            if (_spamEngine.IsRunning)
+            {
+                _spamEngine.Stop();
+            }
+            _runningKeyboardFavouriteId = null;
+        }
+
+        if (_runningMouseFavouriteId == favouriteId)
+        {
+            if (_mouseSpamEngine.IsRunning)
+            {
+                _mouseSpamEngine.Stop();
+            }
+            _runningMouseFavouriteId = null;
+        }
+
+        if (_runningMacroFavouriteId == favouriteId)
+        {
+            if (_macroPlayback.IsPlaying)
+            {
+                _macroPlayback.Stop();
+            }
+            _runningMacroFavouriteId = null;
+        }
     }
 
     private void ApplyMatchedWindow(string? processName)
@@ -2488,6 +2828,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         if (Favourites.Remove(item))
         {
+            StopEngineForFavourite(item.Id);
+
             if (item.Kind == FavouriteKind.Macro && !string.IsNullOrWhiteSpace(item.MacroId))
             {
                 var stillReferenced = Favourites.Any(f => f.Kind == FavouriteKind.Macro && f.MacroId == item.MacroId);
@@ -2514,12 +2856,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
             if (ReferenceEquals(_selectedFavourite, item))
             {
-                SelectedFavourite = null;
+                SelectedFavourite = _isMultiSelectActive ? Favourites.FirstOrDefault(f => f.IsSelected) : null;
+                PresetTriggerHotkey = _selectedFavourite?.CustomTriggerHotkey;
                 SelectedPresetDetails = null;
                 RefreshSelectedMacroDetailsIfApplicable();
             }
 
+            RefreshFilteredFavourites();
+            RefreshRunningFavouriteFlags();
+            SyncCustomHotkeysToHook();
             NotifyFavouritesProperties();
+            NotifyMultiSelectProperties();
             NotifyStatusProperties();
             SaveSettingsNow();
         }
@@ -2581,6 +2928,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _draftEvents = null;
         _recordingPressCount = 0;
         _recordingDurationMs = 0;
+        RecordingStarted?.Invoke();
         _macroRecorder.StartRecording();
         _keyboardHook.SetRecordingActive(true);
         _mouseHook.SetRecordingActive(_recordMouseInMacros);
@@ -2616,6 +2964,32 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         NotifyRecordingProperties();
         NotifyStatusProperties();
+        RecordingStopped?.Invoke();
+    }
+
+    public void CompleteEditSavedMacro(MacroDefinition macro, IReadOnlyList<MacroEvent> updatedEvents)
+    {
+        ArgumentNullException.ThrowIfNull(macro);
+        ArgumentNullException.ThrowIfNull(updatedEvents);
+
+        macro.Events = updatedEvents.ToList();
+        foreach (var fav in Favourites.Where(f => f.Kind == FavouriteKind.Macro && f.MacroId == macro.Id))
+        {
+            fav.MacroSummary = macro.Summary;
+        }
+
+        RefreshSelectedMacroDetailsIfApplicable();
+        NotifyStatusProperties();
+        SaveSettingsNow();
+    }
+
+    public void CompleteEditDraftMacro(IReadOnlyList<MacroEvent> updatedEvents)
+    {
+        ArgumentNullException.ThrowIfNull(updatedEvents);
+
+        _draftEvents = updatedEvents.ToList();
+        NotifyRecordingProperties();
+        NotifyStatusProperties();
     }
 
     private void SaveRecordedMacro()
@@ -2645,7 +3019,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             macro.Name,
             macro,
             _selectedPlaybackMode,
-            Math.Max(1, ParseNonNegativeInt(_macroRepeatCountText)));
+            Math.Max(1, ParseNonNegativeInt(_macroRepeatCountText)),
+            _presetTriggerHotkey);
+        macroFav.RefreshTriggerDisplay(_triggerHotkey.DisplayName);
         Favourites.Insert(0, macroFav);
         SelectedFavourite = macroFav;
         SelectedPresetDetails = PresetDetailFormatter.BuildDetails(macroFav, macro, _replayMouseAtRecordedPosition);
@@ -2653,6 +3029,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         NewMacroName = string.Empty;
         ValidationMessage = null;
 
+        RefreshFilteredFavourites();
+        SyncCustomHotkeysToHook();
         NotifyRecordingProperties();
         NotifyMacroCollectionProperties();
         NotifyFavouritesProperties();
@@ -2886,6 +3264,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             _macroPlayback.Stop(isEmergency);
         }
+
+        _runningKeyboardFavouriteId = null;
+        _runningMouseFavouriteId = null;
+        _runningMacroFavouriteId = null;
+        RefreshRunningFavouriteFlags();
     }
 
     private void BeginCapture(KeyAssignmentRole role)
@@ -2906,10 +3289,66 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         NotifyCaptureProperties();
     }
 
+    private void ResetPresetTriggerHotkey()
+    {
+        ValidationMessage = null;
+        PresetTriggerHotkey = null;
+
+        if (_selectedFavourite is not null)
+        {
+            _selectedFavourite.CustomTriggerHotkey = null;
+            _selectedFavourite.RefreshTriggerDisplay(_triggerHotkey.DisplayName);
+            RebuildSelectedFavouriteDetails();
+        }
+
+        SyncCustomHotkeysToHook();
+        NotifyStatusProperties();
+        SaveSettingsNow();
+    }
+
     private void HandleCapturedKey(KeyAssignmentRole role, KeyBinding captured)
     {
         _activeCaptureRole = null;
         NotifyCaptureProperties();
+
+        if (role == KeyAssignmentRole.PresetTriggerHotkey)
+        {
+            KeyBinding? targetToCheck = null;
+            if (_selectedFavourite is { Kind: FavouriteKind.KeyOnly or FavouriteKind.SpamPreset })
+            {
+                targetToCheck = _selectedFavourite.TargetKey ?? _targetKey;
+            }
+            else if (_selectedFavourite is null && ActiveMode == AppWorkMode.Spammer)
+            {
+                targetToCheck = _targetKey;
+            }
+
+            var (presetValid, presetError) = KeyConflictValidator.ValidatePresetTrigger(
+                captured,
+                targetToCheck,
+                _emergencyStopHotkey);
+
+            if (!presetValid)
+            {
+                ValidationMessage = presetError;
+                return;
+            }
+
+            ValidationMessage = null;
+            PresetTriggerHotkey = captured;
+
+            if (_selectedFavourite is not null)
+            {
+                _selectedFavourite.CustomTriggerHotkey = captured;
+                _selectedFavourite.RefreshTriggerDisplay(_triggerHotkey.DisplayName);
+                RebuildSelectedFavouriteDetails();
+            }
+
+            SyncCustomHotkeysToHook();
+            NotifyStatusProperties();
+            SaveSettingsNow();
+            return;
+        }
 
         var (isValid, errorMessage) = KeyConflictValidator.ValidateCandidate(
             role,
@@ -2934,15 +3373,32 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             case KeyAssignmentRole.TriggerHotkey:
                 TriggerHotkey = captured;
                 _keyboardHook.UpdateHotkeys(_triggerHotkey, _emergencyStopHotkey);
+                RefreshAllFavouriteTriggerBadges();
+                SyncCustomHotkeysToHook();
                 break;
             case KeyAssignmentRole.EmergencyStopHotkey:
                 EmergencyStopHotkey = captured;
                 _keyboardHook.UpdateHotkeys(_triggerHotkey, _emergencyStopHotkey);
+                RefreshAllFavouriteTriggerBadges();
+                SyncCustomHotkeysToHook();
                 break;
         }
 
         NotifyStatusProperties();
         SaveSettingsNow();
+    }
+
+    private void RebuildSelectedFavouriteDetails()
+    {
+        if (_selectedFavourite is null)
+        {
+            return;
+        }
+
+        var linkedMacro = _selectedFavourite.Kind == FavouriteKind.Macro && !string.IsNullOrWhiteSpace(_selectedFavourite.MacroId)
+            ? SavedMacros.FirstOrDefault(m => m.Id == _selectedFavourite.MacroId)
+            : null;
+        SelectedPresetDetails = PresetDetailFormatter.BuildDetails(_selectedFavourite, linkedMacro, _replayMouseAtRecordedPosition);
     }
 
     private void OnPhysicalKeyEvent(KeyBinding key, bool isKeyDown, long timestampTicks)
@@ -2957,7 +3413,258 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void OnTriggerHotkeyPressed()
     {
-        ToggleStartStop();
+        HandleTriggerKey(_triggerHotkey);
+    }
+
+    private void OnCustomHotkeyPressed(KeyBinding key)
+    {
+        HandleTriggerKey(key);
+    }
+
+    private void HandleTriggerKey(KeyBinding pressedKey)
+    {
+        if (IsCapturingAny)
+        {
+            CancelCapture();
+        }
+
+        if (IsPickingMousePosition)
+        {
+            CancelMousePositionPick();
+        }
+
+        if (_macroRecorder.IsRecording)
+        {
+            if (pressedKey.MatchesPhysicalKey(_triggerHotkey))
+            {
+                StopMacroRecording();
+                if (_soundOnToggle)
+                {
+                    _soundFeedback.PlayStopCue();
+                }
+            }
+            return;
+        }
+
+        var matchingActiveFavourites = Favourites
+            .Where(f => f.IsSelected && (f.CustomTriggerHotkey ?? _triggerHotkey).MatchesPhysicalKey(pressedKey))
+            .ToList();
+
+        if (matchingActiveFavourites.Count > 0)
+        {
+            bool startedAny = false;
+            bool stoppedAny = false;
+
+            foreach (var fav in matchingActiveFavourites)
+            {
+                switch (fav.Kind)
+                {
+                    case FavouriteKind.KeyOnly:
+                    case FavouriteKind.SpamPreset:
+                        if (_spamEngine.IsRunning && _runningKeyboardFavouriteId == fav.Id)
+                        {
+                            _spamEngine.Stop();
+                            _runningKeyboardFavouriteId = null;
+                            stoppedAny = true;
+                        }
+                        else
+                        {
+                            var kbConfig = BuildSpamConfigFromFavourite(fav);
+                            if (kbConfig is not null)
+                            {
+                                ValidationMessage = null;
+                                _runningKeyboardFavouriteId = fav.Id;
+                                _spamEngine.Start(kbConfig);
+                                startedAny = true;
+                            }
+                        }
+                        break;
+
+                    case FavouriteKind.MousePreset:
+                        if (_mouseSpamEngine.IsRunning && _runningMouseFavouriteId == fav.Id)
+                        {
+                            _mouseSpamEngine.Stop();
+                            _runningMouseFavouriteId = null;
+                            stoppedAny = true;
+                        }
+                        else
+                        {
+                            var mouseConfig = BuildMouseSpamConfigFromFavourite(fav);
+                            if (mouseConfig is not null)
+                            {
+                                ValidationMessage = null;
+                                _runningMouseFavouriteId = fav.Id;
+                                _mouseSpamEngine.Start(mouseConfig);
+                                startedAny = true;
+                            }
+                        }
+                        break;
+
+                    case FavouriteKind.Macro:
+                        if (_macroPlayback.IsPlaying && _runningMacroFavouriteId == fav.Id)
+                        {
+                            _macroPlayback.Stop();
+                            _runningMacroFavouriteId = null;
+                            stoppedAny = true;
+                        }
+                        else
+                        {
+                            var macro = SavedMacros.FirstOrDefault(m => m.Id == fav.MacroId);
+                            if (macro is null)
+                            {
+                                ValidationMessage = $"Macro for favourite '{fav.Name}' no longer exists.";
+                            }
+                            else
+                            {
+                                var targetWindow = ResolveTargetWindowForExecution();
+                                if (_onlyWhenWindowFocused && targetWindow is null)
+                                {
+                                    ValidationMessage = "Select a target window or uncheck 'Only send when selected window is focused'.";
+                                }
+                                else
+                                {
+                                    ValidationMessage = null;
+                                    var mode = fav.MacroPlaybackMode ?? macro.DefaultPlaybackMode;
+                                    var repeatCount = Math.Max(1, fav.MacroRepeatCount ?? macro.DefaultRepeatCount);
+                                    _runningMacroFavouriteId = fav.Id;
+                                    _macroPlayback.Start(new MacroPlaybackConfig(
+                                        macro,
+                                        mode,
+                                        repeatCount,
+                                        _onlyWhenWindowFocused,
+                                        targetWindow,
+                                        _replayMouseAtRecordedPosition));
+                                    startedAny = true;
+                                }
+                            }
+                        }
+                        break;
+                }
+            }
+
+            RefreshRunningFavouriteFlags();
+            if (_soundOnToggle)
+            {
+                if (startedAny)
+                {
+                    _soundFeedback.PlayStartCue();
+                }
+                else if (stoppedAny)
+                {
+                    _soundFeedback.PlayStopCue();
+                }
+            }
+
+            NotifyStatusProperties();
+            return;
+        }
+
+        if (!Favourites.Any(f => f.IsSelected))
+        {
+            var effectiveAdHocTrigger = _presetTriggerHotkey ?? _triggerHotkey;
+            if (pressedKey.MatchesPhysicalKey(effectiveAdHocTrigger))
+            {
+                ToggleStartStop();
+            }
+        }
+    }
+
+    private SpamConfig? BuildSpamConfigFromFavourite(FavouriteItem fav)
+    {
+        if (fav.TargetKey is null)
+        {
+            ValidationMessage = $"Favourite '{fav.Name}' does not have a valid target key.";
+            return null;
+        }
+
+        var (onlyFocused, targetWindow) = ResolveWindowForFavourite(fav);
+        if (onlyFocused && targetWindow is null)
+        {
+            ValidationMessage = "Select a target window or uncheck 'Only send when selected window is focused'.";
+            return null;
+        }
+
+        if (fav.Kind == FavouriteKind.KeyOnly)
+        {
+            return new SpamConfig(
+                fav.TargetKey,
+                EffectiveIntervalMs,
+                _randomOffsetEnabled,
+                ParseNonNegativeInt(_randomOffsetMsText),
+                onlyFocused,
+                targetWindow,
+                _keyboardHoldMode);
+        }
+
+        var effectiveMs = IntervalCalculator.CalculateEffectiveIntervalMs(fav.Minutes, fav.Seconds, fav.Milliseconds);
+        return new SpamConfig(
+            fav.TargetKey,
+            effectiveMs,
+            fav.RandomOffsetEnabled,
+            fav.RandomOffsetMs,
+            onlyFocused,
+            targetWindow,
+            fav.HoldKey);
+    }
+
+    private MouseSpamConfig? BuildMouseSpamConfigFromFavourite(FavouriteItem fav)
+    {
+        if (!fav.MouseButton.HasValue)
+        {
+            ValidationMessage = $"Mouse favourite '{fav.Name}' does not specify a mouse button.";
+            return null;
+        }
+
+        var (onlyFocused, targetWindow) = ResolveWindowForFavourite(fav);
+        if (onlyFocused && targetWindow is null)
+        {
+            ValidationMessage = "Select a target window or uncheck 'Only send when selected window is focused'.";
+            return null;
+        }
+
+        var effectiveMs = IntervalCalculator.CalculateEffectiveIntervalMs(fav.Minutes, fav.Seconds, fav.Milliseconds);
+        return new MouseSpamConfig(
+            fav.MouseButton.Value,
+            fav.MouseClickType ?? MouseClickType.Single,
+            fav.UseFixedMousePosition,
+            fav.FixedMouseX,
+            fav.FixedMouseY,
+            effectiveMs,
+            fav.RandomOffsetEnabled,
+            fav.RandomOffsetMs,
+            onlyFocused,
+            targetWindow);
+    }
+
+    private (bool OnlyWhenFocused, WindowInfo? TargetWindow) ResolveWindowForFavourite(FavouriteItem fav)
+    {
+        var onlyFocused = fav.Kind == FavouriteKind.KeyOnly ? _onlyWhenWindowFocused : fav.OnlyWhenWindowFocused;
+        if (!onlyFocused)
+        {
+            return (false, null);
+        }
+
+        var processName = fav.Kind == FavouriteKind.KeyOnly
+            ? (_selectedWindow?.ProcessName ?? _savedTargetWindowProcessName)
+            : fav.TargetWindowProcessName;
+
+        var titleRule = _activeSection == AppSection.FocusedApps
+            ? _activeAssociation?.WindowTitleContains
+            : null;
+
+        if (!string.IsNullOrWhiteSpace(processName))
+        {
+            var matched = OpenWindows.FirstOrDefault(w =>
+                string.Equals(w.ProcessName, processName, StringComparison.OrdinalIgnoreCase));
+            if (matched is not null)
+            {
+                return (true, string.IsNullOrWhiteSpace(titleRule) ? matched : matched with { RequiredTitleContains = titleRule });
+            }
+
+            return (true, new WindowInfo(IntPtr.Zero, processName, processName, 0, titleRule));
+        }
+
+        return (true, ResolveTargetWindowForExecution());
     }
 
     private void OnEmergencyStopHotkeyPressed()
@@ -2967,7 +3674,21 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void OnEngineStateChanged()
     {
-        _dispatcher.BeginInvoke(NotifyStatusProperties);
+        _dispatcher.BeginInvoke(() =>
+        {
+            if (!_spamEngine.IsRunning)
+            {
+                _runningKeyboardFavouriteId = null;
+            }
+
+            if (!_mouseSpamEngine.IsRunning)
+            {
+                _runningMouseFavouriteId = null;
+            }
+
+            RefreshRunningFavouriteFlags();
+            NotifyStatusProperties();
+        });
     }
 
     private void OnEnginePressCountChanged(long count)
@@ -2996,13 +3717,23 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             _recordingPressCount = pressCount;
             _recordingDurationMs = totalDurationMs;
             OnPropertyChanged(nameof(RecordingStatusText));
+            OnPropertyChanged(nameof(RecordingOverlayCounterText));
             OnPropertyChanged(nameof(ActivityCounterLabel));
         });
     }
 
     private void OnMacroPlaybackStateChanged()
     {
-        _dispatcher.BeginInvoke(NotifyStatusProperties);
+        _dispatcher.BeginInvoke(() =>
+        {
+            if (!_macroPlayback.IsPlaying)
+            {
+                _runningMacroFavouriteId = null;
+            }
+
+            RefreshRunningFavouriteFlags();
+            NotifyStatusProperties();
+        });
     }
 
     private void OnMacroPlaybackIterationChanged(int currentIteration, int? totalIterations)
@@ -3202,10 +3933,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(IsCapturingTargetKey));
         OnPropertyChanged(nameof(IsCapturingTrigger));
         OnPropertyChanged(nameof(IsCapturingEmergencyStop));
+        OnPropertyChanged(nameof(IsCapturingPresetTrigger));
         OnPropertyChanged(nameof(IsCapturingAny));
         OnPropertyChanged(nameof(SetTargetKeyButtonText));
         OnPropertyChanged(nameof(RebindTriggerButtonText));
         OnPropertyChanged(nameof(RebindEmergencyButtonText));
+        OnPropertyChanged(nameof(SetPresetTriggerButtonText));
     }
 
     private void NotifyStatusProperties()
@@ -3223,7 +3956,75 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         OnPropertyChanged(nameof(HasFavourites));
         OnPropertyChanged(nameof(IsFavouritesEmpty));
+        OnPropertyChanged(nameof(IsFilteredFavouritesEmpty));
         OnPropertyChanged(nameof(FavouritesCountLabel));
+    }
+
+    private void NotifyMultiSelectProperties()
+    {
+        OnPropertyChanged(nameof(ActiveFavouritesCount));
+        OnPropertyChanged(nameof(MultiSelectButtonText));
+    }
+
+    private void RefreshFilteredFavourites()
+    {
+        FilteredFavourites.Clear();
+        foreach (var fav in Favourites)
+        {
+            var include = _activeFavouriteFilter switch
+            {
+                FavouriteFilterKind.Keyboard => fav.Kind is FavouriteKind.SpamPreset or FavouriteKind.KeyOnly,
+                FavouriteFilterKind.Mouse => fav.Kind == FavouriteKind.MousePreset,
+                FavouriteFilterKind.Macro => fav.Kind == FavouriteKind.Macro,
+                _ => true
+            };
+
+            if (include)
+            {
+                FilteredFavourites.Add(fav);
+            }
+        }
+
+        OnPropertyChanged(nameof(IsFilteredFavouritesEmpty));
+        OnPropertyChanged(nameof(FavouritesFilterEmptyMessage));
+    }
+
+    private void RefreshAllFavouriteTriggerBadges()
+    {
+        var globalDisplay = _triggerHotkey.DisplayName;
+        foreach (var fav in Favourites)
+        {
+            fav.RefreshTriggerDisplay(globalDisplay);
+        }
+    }
+
+    private void RefreshRunningFavouriteFlags()
+    {
+        foreach (var fav in Favourites)
+        {
+            fav.IsRunning = (_spamEngine.IsRunning && _runningKeyboardFavouriteId == fav.Id)
+                            || (_mouseSpamEngine.IsRunning && _runningMouseFavouriteId == fav.Id)
+                            || (_macroPlayback.IsPlaying && _runningMacroFavouriteId == fav.Id);
+        }
+    }
+
+    private void SyncCustomHotkeysToHook()
+    {
+        var customKeys = new List<KeyBinding>();
+        foreach (var fav in Favourites)
+        {
+            if (fav.IsSelected && fav.CustomTriggerHotkey is not null)
+            {
+                customKeys.Add(fav.CustomTriggerHotkey);
+            }
+        }
+
+        if (_presetTriggerHotkey is not null)
+        {
+            customKeys.Add(_presetTriggerHotkey);
+        }
+
+        _keyboardHook.UpdateCustomHotkeys(customKeys);
     }
 
     private void NotifyRecordingProperties()
@@ -3232,6 +4033,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(HasRecordedDraft));
         OnPropertyChanged(nameof(RecordButtonText));
         OnPropertyChanged(nameof(RecordingStatusText));
+        OnPropertyChanged(nameof(RecordingOverlayCounterText));
     }
 
     private void NotifyMacroCollectionProperties()
@@ -3325,6 +4127,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _macroPlayback.IterationChanged -= OnMacroPlaybackIterationChanged;
         _keyboardHook.TriggerPressed -= OnTriggerHotkeyPressed;
         _keyboardHook.EmergencyStopPressed -= OnEmergencyStopHotkeyPressed;
+        _keyboardHook.CustomHotkeyPressed -= OnCustomHotkeyPressed;
         _keyboardHook.PhysicalKeyEvent -= OnPhysicalKeyEvent;
         _mouseHook.PhysicalMouseEvent -= OnPhysicalMouseEvent;
         _applicationDetection.ForegroundAppChanged -= OnForegroundAppChanged;

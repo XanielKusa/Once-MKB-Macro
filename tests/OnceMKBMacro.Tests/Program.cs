@@ -86,7 +86,16 @@ var tests = new (string Name, Func<Task> Run)[]
 
     ("PresetDetailFormatter.KeyboardRepeatAndHoldDetails", () => { new PresetDetailFormatterTests().KeyboardRepeatAndHold_FormatClearButtonHoldAndGapDetails(); return Task.CompletedTask; }),
     ("PresetDetailFormatter.MouseSingleDoubleAndHoldDetails", () => { new PresetDetailFormatterTests().MouseSingleDoubleAndHold_FormatClearButtonHoldGapAndCoordinates(); return Task.CompletedTask; }),
-    ("PresetDetailFormatter.MacroStepsComputesHoldsGapsAndOverlaps", () => { new PresetDetailFormatterTests().MacroSteps_ComputesExactHoldDurationsGapsAndOverlaps(); return Task.CompletedTask; })
+    ("PresetDetailFormatter.MacroStepsComputesHoldsGapsAndOverlaps", () => { new PresetDetailFormatterTests().MacroSteps_ComputesExactHoldDurationsGapsAndOverlaps(); return Task.CompletedTask; }),
+
+    ("MacroStepEditor.ClampGapEnforcesSixtySecondLimit", () => { new MacroStepEditorServiceTests().ClampGapMs_EnforcesZeroToSixtySecondLimit(); return Task.CompletedTask; }),
+    ("MacroStepEditor.EditGapAndButtonsRoundTrips", () => { new MacroStepEditorServiceTests().EditGapAndButtons_RebuildsAccurateEventsAndRoundTrips(); return Task.CompletedTask; }),
+    ("MacroStepEditor.ZeroMsGapOrdersUpBeforeDown", () => { new MacroStepEditorServiceTests().ZeroMsGap_OrdersPreviousUpBeforeNextDown(); return Task.CompletedTask; }),
+    ("MacroStepEditor.OverlapPreservationAndOverride", () => { new MacroStepEditorServiceTests().OverlapPreservation_AndManualGapOverride(); return Task.CompletedTask; }),
+    ("MainViewModel.EditSavedMacroAndRecordingEvents", () => { new MainViewModelTests().EditSavedMacro_AndRecordingLifecycleEvents_WorkCleanly(); return Task.CompletedTask; }),
+    ("MainViewModel.FavouriteFilterViewDefaultsToAllAndFilters", () => { new MainViewModelTests().FavouriteFilterView_DefaultsToAllAndFiltersByKind(); return Task.CompletedTask; }),
+    ("MainViewModel.MultiActiveAndPerPresetHotkeysRunConcurrently", () => { new MainViewModelTests().MultiActiveAndPerPresetHotkeys_RunMultiplePresetsConcurrentlyAndStopOnEmergency(); return Task.CompletedTask; }),
+    ("MainViewModel.PerPresetHotkeyValidationAndPersistence", () => { new MainViewModelTests().PerPresetHotkey_RejectsEmergencyStopAndTargetKeyConflicts_AndPersistsAcrossRestart(); return Task.CompletedTask; })
 };
 
 var passed = 0;
