@@ -9,7 +9,7 @@
         MinWidth="580"
         MinHeight="440"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource AppBgBrush}">
+        Background="{DynamicResource AppBgBrush}">
 
     <Grid Margin="16">
         <Grid.RowDefinitions>
@@ -29,20 +29,20 @@
 
                 <StackPanel>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Border Background="#6D28D9" CornerRadius="4" Padding="6,2" Margin="0,0,8,0" VerticalAlignment="Center">
-                            <TextBlock Text="MACRO" FontSize="9" FontWeight="Bold" Foreground="#FFFFFF"/>
+                        <Border Background="{DynamicResource KindMacroBgBrush}" CornerRadius="4" Padding="6,2" Margin="0,0,8,0" VerticalAlignment="Center">
+                            <TextBlock Text="MACRO" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource OnAccentTextBrush}"/>
                         </Border>
                         <TextBlock Text="{Binding MacroName}" FontSize="15" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                     <TextBlock Text="Edit pressed buttons and gaps between presses (seconds &amp; milliseconds only, max 60 seconds)."
                                FontSize="11"
-                               Foreground="{StaticResource SecondaryTextBrush}"
+                               Foreground="{DynamicResource SecondaryTextBrush}"
                                Margin="0,4,0,0"
                                TextWrapping="Wrap"/>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
-                    <TextBlock Text="{Binding SummaryText}" FontSize="12" FontWeight="SemiBold" Foreground="#93C5FD" HorizontalAlignment="Right"/>
+                    <TextBlock Text="{Binding SummaryText}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LinkTextBrush}" HorizontalAlignment="Right"/>
                     <Button Content="Cancel Key Capture"
                             Command="{Binding CancelCaptureCommand}"
                             Visibility="{Binding IsCapturingAny, Converter={StaticResource BoolToVis}}"
@@ -58,13 +58,13 @@
         <!-- Validation Banner -->
         <Border Grid.Row="1"
                 Visibility="{Binding HasValidationMessage, Converter={StaticResource BoolToVis}}"
-                Background="#3B1A20"
-                BorderBrush="#EF4444"
+                Background="{DynamicResource DangerBgBrush}"
+                BorderBrush="{DynamicResource DangerBrush}"
                 BorderThickness="1"
                 CornerRadius="8"
                 Padding="10,8"
                 Margin="0,0,0,10">
-            <TextBlock Text="{Binding ValidationMessage}" Foreground="#FCA5A5" FontSize="12" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding ValidationMessage}" Foreground="{DynamicResource DangerTextBrush}" FontSize="12" TextWrapping="Wrap"/>
         </Border>
 
         <!-- Editable Steps List -->
@@ -75,8 +75,8 @@
                         <StackPanel Margin="0,0,0,8">
                             <!-- Editable Gap Row (for Step #2 onward) -->
                             <Border Visibility="{Binding CanEditGap, Converter={StaticResource BoolToVis}}"
-                                    Background="#0F2236"
-                                    BorderBrush="#2563EB"
+                                    Background="{DynamicResource InfoBgBrush}"
+                                    BorderBrush="{DynamicResource InfoBrush}"
                                     BorderThickness="1"
                                     CornerRadius="6"
                                     Padding="10,6"
@@ -86,7 +86,7 @@
                                         <TextBlock Text="↓ Gap before this press:"
                                                    FontSize="11"
                                                    FontWeight="SemiBold"
-                                                   Foreground="#BAE6FD"
+                                                   Foreground="{DynamicResource InfoTextBrush}"
                                                    VerticalAlignment="Center"
                                                    Margin="0,0,10,0"/>
                                         <TextBox Text="{Binding GapSecondsText, UpdateSourceTrigger=PropertyChanged}"
@@ -95,21 +95,21 @@
                                                  MaxLength="3"
                                                  Padding="6,3"
                                                  ToolTip="Seconds (0–60)"/>
-                                        <TextBlock Text="s" FontSize="11" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="4,0,10,0"/>
+                                        <TextBlock Text="s" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="4,0,10,0"/>
                                         <TextBox Text="{Binding GapMillisecondsText, UpdateSourceTrigger=PropertyChanged}"
                                                  PreviewTextInput="NumericOnly_PreviewTextInput"
                                                  Width="58"
                                                  MaxLength="5"
                                                  Padding="6,3"
                                                  ToolTip="Milliseconds (0–999)"/>
-                                        <TextBlock Text="ms" FontSize="11" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="4,0,10,0"/>
-                                        <TextBlock Text="(max 60s)" FontSize="10" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                        <TextBlock Text="ms" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="4,0,10,0"/>
+                                        <TextBlock Text="(max 60s)" FontSize="10" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <TextBlock Text="{Binding GapStatusLabel}"
                                                Visibility="{Binding HasGapStatusLabel, Converter={StaticResource BoolToVis}}"
                                                FontSize="10"
                                                FontWeight="SemiBold"
-                                               Foreground="#FBBF24"
+                                               Foreground="{DynamicResource WaitingTextBrush}"
                                                Margin="0,4,0,0"/>
                                 </StackPanel>
                             </Border>
@@ -129,7 +129,7 @@
                                                Text="{Binding StepNumber, StringFormat=#{0}}"
                                                FontSize="12"
                                                FontWeight="Bold"
-                                               Foreground="{StaticResource SecondaryTextBrush}"
+                                               Foreground="{DynamicResource SecondaryTextBrush}"
                                                VerticalAlignment="Center"/>
 
                                     <!-- Input Kind Toggle -->
@@ -148,8 +148,8 @@
                                                 Orientation="Horizontal"
                                                 VerticalAlignment="Center"
                                                 Visibility="{Binding IsKeyboard, Converter={StaticResource BoolToVis}}">
-                                        <Border Background="#1D4ED8"
-                                                BorderBrush="#93C5FD"
+                                        <Border Background="{DynamicResource KindKeyBgBrush}"
+                                                BorderBrush="{DynamicResource AccentBrush}"
                                                 BorderThickness="1"
                                                 CornerRadius="6"
                                                 Padding="12,5"
@@ -158,7 +158,7 @@
                                             <TextBlock Text="{Binding KeyDisplay}"
                                                        FontSize="13"
                                                        FontWeight="Bold"
-                                                       Foreground="#FFFFFF"
+                                                       Foreground="{DynamicResource OnAccentTextBrush}"
                                                        HorizontalAlignment="Center"/>
                                         </Border>
                                         <Button Content="{Binding ChangeKeyButtonText}"
@@ -180,13 +180,13 @@
                                                   Width="136"
                                                   Height="30"
                                                   Margin="0,0,10,0"/>
-                                        <TextBlock Text="X" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                        <TextBlock Text="X" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,0"/>
                                         <TextBox Text="{Binding MouseXText, UpdateSourceTrigger=PropertyChanged}"
                                                  PreviewTextInput="SignedNumericOnly_PreviewTextInput"
                                                  Width="54"
                                                  MaxLength="6"
                                                  Padding="6,3"/>
-                                        <TextBlock Text="Y" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="8,0,4,0"/>
+                                        <TextBlock Text="Y" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="8,0,4,0"/>
                                         <TextBox Text="{Binding MouseYText, UpdateSourceTrigger=PropertyChanged}"
                                                  PreviewTextInput="SignedNumericOnly_PreviewTextInput"
                                                  Width="54"
@@ -196,8 +196,8 @@
 
                                     <!-- Hold Duration Pill -->
                                     <Border Grid.Column="4"
-                                            Background="#11322A"
-                                            BorderBrush="#34D399"
+                                            Background="{DynamicResource RunningBgBrush}"
+                                            BorderBrush="{DynamicResource RunningBrush}"
                                             BorderThickness="1"
                                             CornerRadius="4"
                                             Padding="8,3"
@@ -205,7 +205,7 @@
                                         <TextBlock Text="{Binding HoldDurationLabel}"
                                                    FontSize="10"
                                                    FontWeight="Bold"
-                                                   Foreground="#A7F3D0"/>
+                                                   Foreground="{DynamicResource RunningTextBrush}"/>
                                     </Border>
                                 </Grid>
                             </Border>
@@ -224,26 +224,9 @@
                     Margin="0,0,8,0"/>
             <Button Content="Save Changes"
                     Click="Save_Click"
+                    Style="{StaticResource PrimaryButtonStyle}"
                     MinWidth="126"
-                    Height="34"
-                    Cursor="Hand"
-                    FontWeight="Bold"
-                    Foreground="White">
-                <Button.Style>
-                    <Style TargetType="Button">
-                        <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
-                        <Setter Property="Template">
-                            <Setter.Value>
-                                <ControlTemplate TargetType="Button">
-                                    <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="14,6">
-                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                    </Border>
-                                </ControlTemplate>
-                            </Setter.Value>
-                        </Setter>
-                    </Style>
-                </Button.Style>
-            </Button>
+                    Height="34"/>
         </StackPanel>
     </Grid>
 </Window>

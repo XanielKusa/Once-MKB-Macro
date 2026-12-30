@@ -213,3 +213,12 @@ public interface IPresetShareService
     PresetShareDecodeResult ImportCode(string? rawCode);
     string CreateShortPreview(string fullCode);
 }
+
+public interface IThemeService
+{
+    IReadOnlyList<ThemeDefinition> GetBuiltInThemes();
+    ThemeDefinition ResolveTheme(string? themeId, IEnumerable<ThemeDefinition>? customThemes);
+    void ApplyThemeToApplication(ThemeDefinition theme);
+    string BuildAiThemePrompt(ThemeDefinition? referenceTheme = null);
+    ThemeParseResult ParseAiThemeResponse(string rawText, ThemePalette fallbackBasePalette);
+}

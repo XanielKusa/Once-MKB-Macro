@@ -224,18 +224,18 @@ public sealed class ApplicationDetectionService : IApplicationDetectionService
             }
         }
 
+        var exePath = QueryProcessExecutablePath(pid);
+        if (string.Equals(processName, "Unknown", StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(exePath))
+        {
+            processName = Path.GetFileNameWithoutExtension(exePath);
+        }
+
         if (ApplicationMetadataResolver.IsIgnoredShellProcess(processName, className))
         {
             return null;
         }
 
-        var title = ReadWindowTitle(hWnd);
-        if (requireTitle && string.IsNullOrWhiteSpace(title))
-        {
-            return null;
-        }
-
-        var exePath = QueryProcessExecutablePath(pid);
         var exeName = !string.IsNullOrWhiteSpace(exePath)
             ? Path.GetFileName(exePath)
             : $"{processName}.exe";
@@ -266,6 +266,12 @@ public sealed class ApplicationDetectionService : IApplicationDetectionService
             processName,
             exeName,
             friendlyName);
+
+        var title = ReadWindowTitle(hWnd);
+        if (requireTitle && string.IsNullOrWhiteSpace(title) && !isMultiGame)
+        {
+            return null;
+        }
 
         return new DetectedAppInfo(
             WindowHandle: hWnd,

@@ -38,6 +38,10 @@ public sealed class AppSettings
     public bool SoundOnToggle { get; set; } = true;
     public bool MinimizeToTray { get; set; } = true;
 
+    // Appearance & Themes
+    public string ActiveThemeId { get; set; } = ThemeService.DefaultThemeId;
+    public List<ThemeDefinition> CustomThemes { get; set; } = new();
+
     // Favourites & Macros
     public List<FavouriteItem> Favourites { get; set; } = new();
     public List<MacroDefinition> Macros { get; set; } = new();
@@ -166,6 +170,8 @@ public sealed class AppSettings
         LastTargetWindowProcessName = null,
         SoundOnToggle = true,
         MinimizeToTray = true,
+        ActiveThemeId = ThemeService.DefaultThemeId,
+        CustomThemes = new List<ThemeDefinition>(),
         Favourites = new List<FavouriteItem>(),
         Macros = new List<MacroDefinition>(),
         LastSelectedMacroId = null,

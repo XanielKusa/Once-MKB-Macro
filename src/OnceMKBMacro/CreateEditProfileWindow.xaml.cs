@@ -11,6 +11,7 @@ public partial class CreateEditProfileWindow : Window
 
     public ProfileIconInfo ChosenIcon { get; private set; } = new();
     public bool AcceptedLinkExisting { get; private set; }
+    public bool CopyFromGeneral => _viewModel.CopyFromGeneral;
 
     public CreateEditProfileWindow(ProfileEditorViewModel viewModel)
     {

@@ -9,7 +9,7 @@
         MinWidth="540"
         MinHeight="440"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource AppBgBrush}">
+        Background="{DynamicResource AppBgBrush}">
 
     <Grid Margin="16">
         <Grid.RowDefinitions>
@@ -25,7 +25,7 @@
                 <TextBlock Text="ONLINE CONFIGURATION SUGGESTIONS &amp; REFERENCES"
                            FontSize="11"
                            FontWeight="Bold"
-                           Foreground="{StaticResource SecondaryTextBrush}"
+                           Foreground="{DynamicResource SecondaryTextBrush}"
                            Margin="0,0,0,8"/>
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -50,14 +50,14 @@
 
         <!-- Honesty & Verification Disclaimer -->
         <Border Grid.Row="1"
-                Background="#231F14"
-                BorderBrush="#D97706"
+                Background="{DynamicResource WaitingBgBrush}"
+                BorderBrush="{DynamicResource WaitingBrush}"
                 BorderThickness="1"
                 CornerRadius="8"
                 Padding="10,8"
                 Margin="0,0,0,10">
             <TextBlock Text="{Binding DisclaimerBanner}"
-                       Foreground="#FDE68A"
+                       Foreground="{DynamicResource WaitingTextBrush}"
                        FontSize="11"
                        TextWrapping="Wrap"/>
         </Border>
@@ -69,25 +69,25 @@
                     VerticalAlignment="Top">
                 <StackPanel>
                     <TextBlock Text="Querying PCGamingWiki, GitHub, and Wikipedia…" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                    <ProgressBar IsIndeterminate="True" Height="6" Foreground="{StaticResource AccentBrush}" Background="#11151E" BorderThickness="0"/>
+                    <ProgressBar IsIndeterminate="True" Height="6" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource InputBgBrush}" BorderThickness="0"/>
                 </StackPanel>
             </Border>
 
             <Border Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}"
-                    Background="#3B1A20"
-                    BorderBrush="#EF4444"
+                    Background="{DynamicResource DangerBgBrush}"
+                    BorderBrush="{DynamicResource DangerBrush}"
                     BorderThickness="1"
                     CornerRadius="8"
                     Padding="12"
                     VerticalAlignment="Top">
-                <TextBlock Text="{Binding ErrorMessage}" Foreground="#FCA5A5" FontSize="12" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource DangerTextBrush}" FontSize="12" TextWrapping="Wrap"/>
             </Border>
 
             <Border Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}"
                     Style="{StaticResource CardStyle}"
                     VerticalAlignment="Top">
                 <TextBlock Text="No online references found for this title. Configure your keyboard, mouse, or macros manually in the main window."
-                           Foreground="{StaticResource SecondaryTextBrush}"
+                           Foreground="{DynamicResource SecondaryTextBrush}"
                            FontSize="12"
                            TextWrapping="Wrap"/>
             </Border>
@@ -103,29 +103,29 @@
                                         <Border CornerRadius="4" Padding="6,2" Margin="0,0,8,0">
                                             <Border.Style>
                                                 <Style TargetType="Border">
-                                                    <Setter Property="Background" Value="#1E3A8A"/>
+                                                    <Setter Property="Background" Value="{DynamicResource KindKeyBgBrush}"/>
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding VerificationStatus}" Value="{x:Static models:SuggestionVerificationStatus.UnverifiedStartingPoint}">
-                                                            <Setter Property="Background" Value="#92400E"/>
+                                                            <Setter Property="Background" Value="{DynamicResource KindMouseBgBrush}"/>
                                                         </DataTrigger>
                                                         <DataTrigger Binding="{Binding VerificationStatus}" Value="{x:Static models:SuggestionVerificationStatus.ExtractedFromCommunitySource}">
-                                                            <Setter Property="Background" Value="#0F766E"/>
+                                                            <Setter Property="Background" Value="{DynamicResource KindKeyboardBgBrush}"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
                                             </Border.Style>
-                                            <TextBlock Text="{Binding VerificationBadge}" FontSize="9" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                            <TextBlock Text="{Binding VerificationBadge}" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource OnAccentTextBrush}"/>
                                         </Border>
-                                        <TextBlock Text="{Binding SourceName}" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding SourceName}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
                                     </DockPanel>
 
                                     <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Bold" TextWrapping="Wrap" Margin="0,0,0,4"/>
-                                    <TextBlock Text="{Binding Description}" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                    <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
 
                                     <TextBlock Text="{Binding Disclaimer}"
                                                FontSize="10"
                                                FontStyle="Italic"
-                                               Foreground="#94A3B8"
+                                               Foreground="{DynamicResource MutedTextBrush}"
                                                TextWrapping="Wrap"
                                                Margin="0,0,0,8"/>
 

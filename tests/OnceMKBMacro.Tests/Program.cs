@@ -63,11 +63,18 @@ var tests = new (string Name, Func<Task> Run)[]
     ("ApplicationDetection.ResolvesFriendlyNames", () => { new ApplicationDetectionTests().Resolver_RecognizesFriendlyNamesForBrowsersCloudAndGames(); return Task.CompletedTask; }),
     ("ApplicationDetection.IdentifiesMultiGamePlatforms", () => { new ApplicationDetectionTests().Resolver_IdentifiesMultiGamePlatformsReliably(); return Task.CompletedTask; }),
     ("ApplicationDetection.RetainsExternalAppOnSelfFocusAndClose", () => { new ApplicationDetectionTests().DetectionService_RetainsLastExternalApp_WhenOwnWindowFocusedOrWindowCloses(); return Task.CompletedTask; }),
+    ("ApplicationDetection.IgnoresExplorerOverlaysAllowsFolderWindows", () => { new ApplicationDetectionTests().Resolver_IgnoresExplorerShellOverlays_ButAllowsRealFileExplorer(); return Task.CompletedTask; }),
+    ("ApplicationDetection.UnifiesAllGeForceNowProcesses", () => { new ApplicationDetectionTests().Resolver_UnifiesAllGeForceNowProcesses(); return Task.CompletedTask; }),
+    ("ProfileManager.MatchesGeForceNowStreamerToLauncher", () => { new ApplicationDetectionTests().ProfileManager_MatchesGeForceNowStreamerToLauncherPlatform(); return Task.CompletedTask; }),
 
     ("ProfileManager.NativeAppUniqueAndMultipleMatching", () => { new ProfileManagerServiceTests().NativeApp_AutoMatchesWhenUnique_AndPromptsWhenMultipleProfilesExist(); return Task.CompletedTask; }),
     ("ProfileManager.MultiGamePlatformRequiresSelectionOrTitleRule", () => { new ProfileManagerServiceTests().MultiGamePlatform_NeverSilentlyAutoSelectsWithoutTitleRule(); return Task.CompletedTask; }),
     ("ProfileManager.ReusesPresetAcrossPlatformsAndForks", () => { new ProfileManagerServiceTests().ReusePresetAcrossPlatforms_SharesConfigurationWithoutDuplication_AndCanFork(); return Task.CompletedTask; }),
     ("ProfileManager.SessionOnlyExcludedUntilSavedPermanently", () => { new ProfileManagerServiceTests().SessionOnlyProfile_IsExcludedFromPersistence_UntilSavedPermanently(); return Task.CompletedTask; }),
+    ("ProfileEditor.IsCreateNewModeIsReadWriteAndToggles", () => { new ProfileManagerServiceTests().ProfileEditorViewModel_IsCreateNewMode_IsReadWriteAndTogglesCleanly(); return Task.CompletedTask; }),
+    ("ProfileEditor.IconChoiceItemNotifiesPreviewUpdates", () => { new ProfileManagerServiceTests().IconChoiceItem_RaisesPropertyChangedForPreviewImageAndCacheFile(); return Task.CompletedTask; }),
+    ("MainViewModel.ManageProfilesListsOpensDeletesPersists", () => { new ProfileManagerServiceTests().MainViewModel_ManageProfilesListsOpensDeletesAndPersists(); return Task.CompletedTask; }),
+    ("MainViewModel.CopyAndMovePresetsFromGeneral", () => { new ProfileManagerServiceTests().MainViewModel_CopyAndMovePresetsFromGeneral_AndCopyOnCreate(); return Task.CompletedTask; }),
 
     ("IconService.ImportsAndNormalizesCustomIcon", () => { new IconServiceTests().ImportCustomIcon_NormalizesToCache_AndPersistsLocally(); return Task.CompletedTask; }),
     ("IconService.CompositesTopLeftPlatformOverlay", () => { new IconServiceTests().ComposeOverlay_DrawsPlatformOverlayInTopLeftCorner_AndCreatesCompactShareIcon(); return Task.CompletedTask; }),
@@ -95,7 +102,14 @@ var tests = new (string Name, Func<Task> Run)[]
     ("MainViewModel.EditSavedMacroAndRecordingEvents", () => { new MainViewModelTests().EditSavedMacro_AndRecordingLifecycleEvents_WorkCleanly(); return Task.CompletedTask; }),
     ("MainViewModel.FavouriteFilterViewDefaultsToAllAndFilters", () => { new MainViewModelTests().FavouriteFilterView_DefaultsToAllAndFiltersByKind(); return Task.CompletedTask; }),
     ("MainViewModel.MultiActiveAndPerPresetHotkeysRunConcurrently", () => { new MainViewModelTests().MultiActiveAndPerPresetHotkeys_RunMultiplePresetsConcurrentlyAndStopOnEmergency(); return Task.CompletedTask; }),
-    ("MainViewModel.PerPresetHotkeyValidationAndPersistence", () => { new MainViewModelTests().PerPresetHotkey_RejectsEmergencyStopAndTargetKeyConflicts_AndPersistsAcrossRestart(); return Task.CompletedTask; })
+    ("MainViewModel.PerPresetHotkeyValidationAndPersistence", () => { new MainViewModelTests().PerPresetHotkey_RejectsEmergencyStopAndTargetKeyConflicts_AndPersistsAcrossRestart(); return Task.CompletedTask; }),
+
+    ("Theme.BuiltInThemesMeetWcagAa", () => { new ThemeTests().BuiltInThemes_ExistHaveAllValidTokensAndMeetWcagAa(); return Task.CompletedTask; }),
+    ("Theme.ColorMathHsvAndDeriveOverrides", () => { new ThemeTests().ColorMath_HsvRoundTripsAndDerivesDependentTokens(); return Task.CompletedTask; }),
+    ("Theme.BuildAiPromptContainsAllTokensAndNoForbiddenNames", () => { new ThemeTests().BuildAiThemePrompt_IncludesAllTokensAndZeroForbiddenNames(); return Task.CompletedTask; }),
+    ("Theme.ParseAiResponseFormatsAndFallbacks", () => { new ThemeTests().ParseAiThemeResponse_SupportsMultipleFormatsFallbacksAndRejectsEmpty(); return Task.CompletedTask; }),
+    ("Theme.SettingsStoreRoundTripsAndSanitizes", () => { new ThemeTests().SettingsStoreService_RoundTripsAndSanitizesCustomThemes(); return Task.CompletedTask; }),
+    ("Theme.MainViewModelLifecycleAndPersistence", () => { new ThemeTests().MainViewModel_SwitchesSavesEditsDeletesAndPersistsThemes(); return Task.CompletedTask; })
 };
 
 var passed = 0;

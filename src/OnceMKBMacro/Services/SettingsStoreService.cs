@@ -172,6 +172,8 @@ public sealed class SettingsStoreService : ISettingsStoreService
         var sanitizedProfiles = SanitizeProfiles(loaded.Profiles);
         var validProfileIds = sanitizedProfiles.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
         var sanitizedAssociations = SanitizeAssociations(loaded.PlatformAssociations, validProfileIds, validPlatformIds);
+        var sanitizedCustomThemes = SanitizeCustomThemes(loaded.CustomThemes);
+        var activeThemeId = SanitizeActiveThemeId(loaded.ActiveThemeId, sanitizedCustomThemes);
 
         var result = new AppSettings
         {
@@ -180,6 +182,8 @@ public sealed class SettingsStoreService : ISettingsStoreService
             EmergencyStopHotkey = emergency,
             SoundOnToggle = loaded.SoundOnToggle,
             MinimizeToTray = loaded.MinimizeToTray,
+            ActiveThemeId = activeThemeId,
+            CustomThemes = sanitizedCustomThemes,
             Platforms = sanitizedPlatforms,
             Profiles = sanitizedProfiles,
             PlatformAssociations = sanitizedAssociations
@@ -461,6 +465,68 @@ public sealed class SettingsStoreService : ISettingsStoreService
         }
 
         return results;
+    }
+
+    private static List<ThemeDefinition> SanitizeCustomThemes(IEnumerable<ThemeDefinition>? rawThemes)
+    {
+        var defaultPalette = ThemeService.GetDefaultPalette();
+        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var results = new List<ThemeDefinition>();
+
+        foreach (var theme in rawThemes ?? Enumerable.Empty<ThemeDefinition>())
+        {
+            if (theme is null || string.IsNullOrWhiteSpace(theme.Name))
+            {
+                continue;
+            }
+
+            var id = theme.Id?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(id) ||
+                ThemeService.IsBuiltInThemeId(id) ||
+                !seenIds.Add(id))
+            {
+                id = $"custom-{Guid.NewGuid():N}";
+                seenIds.Add(id);
+            }
+
+            var name = theme.Name.Trim();
+            if (name.Length > 60)
+            {
+                name = name[..60].Trim();
+            }
+
+            results.Add(new ThemeDefinition
+            {
+                Id = id,
+                Name = name,
+                IsBuiltIn = false,
+                BaseThemeId = string.IsNullOrWhiteSpace(theme.BaseThemeId) ? null : theme.BaseThemeId.Trim(),
+                IsAiImported = theme.IsAiImported,
+                Palette = (theme.Palette ?? new ThemePalette()).Sanitized(defaultPalette),
+                CreatedUtc = theme.CreatedUtc == default ? DateTime.UtcNow : theme.CreatedUtc,
+                UpdatedUtc = theme.UpdatedUtc == default ? DateTime.UtcNow : theme.UpdatedUtc
+            });
+        }
+
+        return results;
+    }
+
+    private static string SanitizeActiveThemeId(string? rawThemeId, IReadOnlyCollection<ThemeDefinition> customThemes)
+    {
+        if (string.IsNullOrWhiteSpace(rawThemeId))
+        {
+            return ThemeService.DefaultThemeId;
+        }
+
+        var trimmed = rawThemeId.Trim();
+        if (ThemeService.IsBuiltInThemeId(trimmed))
+        {
+            return trimmed;
+        }
+
+        return customThemes.Any(t => string.Equals(t.Id, trimmed, StringComparison.OrdinalIgnoreCase))
+            ? trimmed
+            : ThemeService.DefaultThemeId;
     }
 
     private static string? SanitizeCachedFileName(string? fileName)

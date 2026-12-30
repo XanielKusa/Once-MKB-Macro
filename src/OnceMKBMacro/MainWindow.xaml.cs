@@ -26,7 +26,6 @@ public partial class MainWindow : Window
     private readonly IOnlineGameSearchService _onlineSearchService;
     private readonly IOnlinePresetSuggestionService _onlineSuggestionService;
     private readonly IPresetShareService _presetShareService;
-    private ChangelogWindow? _changelogWindow;
     private SettingsWindow? _settingsWindow;
     private RecordingBorderOverlayWindow? _recordingBorderOverlay;
     private RecordingControlBarWindow? _recordingControlBar;
@@ -75,6 +74,8 @@ public partial class MainWindow : Window
         _viewModel.OpenCreateProfileRequested += () => OpenProfileEditor(editExisting: false, startOnLinkTab: false);
         _viewModel.OpenLinkExistingProfileRequested += () => OpenProfileEditor(editExisting: false, startOnLinkTab: true);
         _viewModel.OpenEditProfileRequested += () => OpenProfileEditor(editExisting: true, startOnLinkTab: false);
+        _viewModel.OpenManageProfilesRequested += OpenManageProfilesDialog;
+        _viewModel.OpenImportFromGeneralRequested += OpenImportFromGeneralDialog;
         _viewModel.OpenOnlineSuggestionsRequested += OpenOnlineSuggestions;
         _viewModel.OpenImportCodeRequested += OpenImportPresetDialog;
         _viewModel.ShareCodeCopied += OnShareCodeCopied;
@@ -173,24 +174,6 @@ public partial class MainWindow : Window
         _settingsWindow.Show();
     }
 
-    private void OpenChangelog_Click(object sender, RoutedEventArgs e)
-    {
-        if (_changelogWindow is { IsLoaded: true })
-        {
-            if (_changelogWindow.WindowState == WindowState.Minimized)
-            {
-                _changelogWindow.WindowState = WindowState.Normal;
-            }
-
-            _changelogWindow.Activate();
-            return;
-        }
-
-        _changelogWindow = new ChangelogWindow { Owner = this };
-        _changelogWindow.Closed += (_, _) => _changelogWindow = null;
-        _changelogWindow.Show();
-    }
-
     private void RunningAppsCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (RunningAppsCombo.SelectedItem is DetectedAppInfo selected)
@@ -215,11 +198,19 @@ public partial class MainWindow : Window
             _profileManager.Profiles,
             _profileManager,
             editingProfile,
-            editingAssoc);
+            editingAssoc,
+            generalPresetsCount: _viewModel.GeneralFavouritesCount);
 
-        if (startOnLinkTab && editorVm.HasLinkableProfiles)
+        if (startOnLinkTab)
         {
-            editorVm.IsLinkExistingMode = true;
+            if (editorVm.HasLinkableProfiles)
+            {
+                editorVm.IsLinkExistingMode = true;
+            }
+            else
+            {
+                editorVm.SetNoticeMessage("No other saved profiles exist to link yet. Create a new profile below first, then you can link it across platforms.");
+            }
         }
 
         var window = new CreateEditProfileWindow(editorVm) { Owner = this };
@@ -251,7 +242,29 @@ public partial class MainWindow : Window
                 window.ChosenIcon,
                 editorVm.WindowTitleContains,
                 editorVm.UsePlatformOverlay,
-                editorVm.Notes);
+                editorVm.Notes,
+                window.CopyFromGeneral);
+        }
+    }
+
+    private void OpenManageProfilesDialog()
+    {
+        var window = new ManageProfilesWindow(_viewModel) { Owner = this };
+        window.ShowDialog();
+    }
+
+    private void OpenImportFromGeneralDialog()
+    {
+        if (_viewModel.ActiveProfile is null)
+        {
+            return;
+        }
+
+        var snapshot = _viewModel.GetGeneralFavouritesSnapshot();
+        var window = new ImportFromGeneralWindow(_viewModel.ActiveProfile.Name, snapshot) { Owner = this };
+        if (window.ShowDialog() == true && window.SelectedFavouriteIds.Count > 0)
+        {
+            _viewModel.TransferPresetsFromGeneral(window.SelectedFavouriteIds, window.MoveFromGeneral);
         }
     }
 

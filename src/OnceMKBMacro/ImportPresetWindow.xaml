@@ -8,7 +8,7 @@
         MinWidth="500"
         MinHeight="460"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource AppBgBrush}">
+        Background="{DynamicResource AppBgBrush}">
 
     <Grid Margin="16">
         <Grid.RowDefinitions>
@@ -21,10 +21,10 @@
         <!-- Paste Code Card -->
         <Border Grid.Row="0" Style="{StaticResource CardStyle}">
             <StackPanel>
-                <TextBlock Text="PASTE PRESET SHARE CODE (OFFLINE)" FontSize="11" FontWeight="Bold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,6"/>
+                <TextBlock Text="PASTE PRESET SHARE CODE (OFFLINE)" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,6"/>
                 <TextBlock Text="Paste a self-contained OMKB1: sharing code below. No internet connection is required."
                            FontSize="11"
-                           Foreground="{StaticResource SecondaryTextBrush}"
+                           Foreground="{DynamicResource SecondaryTextBrush}"
                            Margin="0,0,0,8"/>
 
                 <Grid>
@@ -55,13 +55,13 @@
         <!-- Error Banner -->
         <Border Grid.Row="1"
                 Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}"
-                Background="#3B1A20"
-                BorderBrush="#EF4444"
+                Background="{DynamicResource DangerBgBrush}"
+                BorderBrush="{DynamicResource DangerBrush}"
                 BorderThickness="1"
                 CornerRadius="8"
                 Padding="10,8"
                 Margin="0,0,0,10">
-            <TextBlock Text="{Binding ErrorMessage}" Foreground="#FCA5A5" FontSize="12" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource DangerTextBrush}" FontSize="12" TextWrapping="Wrap"/>
         </Border>
 
         <!-- Decoded Preset Preview -->
@@ -71,7 +71,7 @@
                 Visibility="{Binding HasPreview, Converter={StaticResource BoolToVis}}">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel>
-                    <TextBlock Text="IMPORT PREVIEW" FontSize="11" FontWeight="Bold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,8"/>
+                    <TextBlock Text="IMPORT PREVIEW" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,8"/>
 
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
@@ -80,22 +80,22 @@
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
 
-                        <Border Width="48" Height="48" CornerRadius="8" Background="#121620" BorderBrush="#334155" BorderThickness="1">
+                        <Border Width="48" Height="48" CornerRadius="8" Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource StrongBorderBrush}" BorderThickness="1">
                             <Image Source="{Binding PreviewIcon}" Width="38" Height="38" RenderOptions.BitmapScalingMode="HighQuality"/>
                         </Border>
 
                         <StackPanel Grid.Column="2">
-                            <TextBlock Text="Profile name:" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,3"/>
+                            <TextBlock Text="Profile name:" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,3"/>
                             <TextBox Text="{Binding EditableProfileName, UpdateSourceTrigger=PropertyChanged}" MaxLength="80"/>
                         </StackPanel>
                     </Grid>
 
-                    <Border Background="#121620" BorderBrush="#273044" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,10">
+                    <Border Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,10">
                         <StackPanel>
                             <TextBlock Text="{Binding KeyboardSummary}" FontSize="12" Margin="0,0,0,3"/>
                             <TextBlock Text="{Binding MouseSummary}" FontSize="12" Margin="0,0,0,3"/>
                             <TextBlock Text="{Binding MacroAndFavouritesSummary}" FontSize="12" Margin="0,0,0,3"/>
-                            <TextBlock Text="{Binding SuggestedPlatformHint}" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}"/>
+                            <TextBlock Text="{Binding SuggestedPlatformHint}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}"/>
                         </StackPanel>
                     </Border>
 
@@ -103,7 +103,7 @@
                         <CheckBox IsChecked="{Binding LinkToDetectedApp}"
                                   Content="{Binding LinkDetectedAppLabel}"
                                   Margin="0,0,0,6"/>
-                        <TextBlock Text="Optional window title rule:" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,3"/>
+                        <TextBlock Text="Optional window title rule:" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,3"/>
                         <TextBox Text="{Binding WindowTitleRule, UpdateSourceTrigger=PropertyChanged}"
                                  IsEnabled="{Binding LinkToDetectedApp}"
                                  MaxLength="100"/>
@@ -128,26 +128,9 @@
             <Button Content="Import and Save"
                     Click="ImportAndSave_Click"
                     IsEnabled="{Binding HasPreview}"
+                    Style="{StaticResource PrimaryButtonStyle}"
                     MinWidth="130"
-                    Height="34"
-                    Cursor="Hand"
-                    FontWeight="Bold"
-                    Foreground="White">
-                <Button.Style>
-                    <Style TargetType="Button">
-                        <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
-                        <Setter Property="Template">
-                            <Setter.Value>
-                                <ControlTemplate TargetType="Button">
-                                    <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="14,6">
-                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                    </Border>
-                                </ControlTemplate>
-                            </Setter.Value>
-                        </Setter>
-                    </Style>
-                </Button.Style>
-            </Button>
+                    Height="34"/>
         </StackPanel>
     </Grid>
 </Window>

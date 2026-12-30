@@ -9,14 +9,43 @@ using OnceMKBMacro.Services;
 
 namespace OnceMKBMacro.ViewModels;
 
-public sealed class IconChoiceItem
+public sealed class IconChoiceItem : INotifyPropertyChanged
 {
+    private string? _cachedFileName;
+    private ImageSource? _previewImage;
+
     public string Label { get; init; } = string.Empty;
     public string Provider { get; init; } = string.Empty;
     public string? ImageUrl { get; init; }
-    public string? CachedFileName { get; set; }
     public ProfileIconSourceKind SourceKind { get; init; }
-    public ImageSource? PreviewImage { get; set; }
+
+    public string? CachedFileName
+    {
+        get => _cachedFileName;
+        set
+        {
+            if (_cachedFileName != value)
+            {
+                _cachedFileName = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CachedFileName)));
+            }
+        }
+    }
+
+    public ImageSource? PreviewImage
+    {
+        get => _previewImage;
+        set
+        {
+            if (!ReferenceEquals(_previewImage, value))
+            {
+                _previewImage = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PreviewImage)));
+            }
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
 }
 
 public sealed class ExistingProfileLinkOption
@@ -40,11 +69,13 @@ public sealed class ProfileEditorViewModel : INotifyPropertyChanged, IDisposable
     private readonly string? _effectivePlatformIconFileName;
     private readonly DispatcherTimer _searchDebounceTimer;
     private CancellationTokenSource? _searchCts;
+    private CancellationTokenSource? _thumbnailCts;
 
     private string _profileName = string.Empty;
     private string _windowTitleContains = string.Empty;
     private string _notes = string.Empty;
     private bool _usePlatformOverlay;
+    private bool _copyFromGeneral;
     private bool _isLinkExistingMode;
     private bool _isSearching;
     private bool _showSuggestionsPopup;
@@ -82,6 +113,18 @@ public sealed class ProfileEditorViewModel : INotifyPropertyChanged, IDisposable
     public RelayCommand SearchNowCommand { get; }
     public RelayCommand UsePlatformIconCommand { get; }
 
+    public int GeneralPresetsCount { get; }
+    public bool HasGeneralPresets => !IsEditMode && GeneralPresetsCount > 0;
+    public string CopyFromGeneralLabel => GeneralPresetsCount == 1
+        ? "Start with a copy of my 1 saved preset & macro from General"
+        : $"Start with a copy of my {GeneralPresetsCount} saved presets & macros from General";
+
+    public bool CopyFromGeneral
+    {
+        get => _copyFromGeneral;
+        set => SetField(ref _copyFromGeneral, value);
+    }
+
     public ProfileEditorViewModel(
         Dispatcher dispatcher,
         IOnlineGameSearchService onlineSearchService,
@@ -92,11 +135,13 @@ public sealed class ProfileEditorViewModel : INotifyPropertyChanged, IDisposable
         IReadOnlyList<GameProfile> existingProfiles,
         IProfileManagerService profileManager,
         GameProfile? editingProfile = null,
-        ProfilePlatformAssociation? editingAssociation = null)
+        ProfilePlatformAssociation? editingAssociation = null,
+        int generalPresetsCount = 0)
     {
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _onlineSearchService = onlineSearchService ?? throw new ArgumentNullException(nameof(onlineSearchService));
         _iconService = iconService ?? throw new ArgumentNullException(nameof(iconService));
+        GeneralPresetsCount = Math.Max(0, generalPresetsCount);
 
         TargetApp = targetApp;
         TargetPlatform = targetPlatform;
@@ -187,7 +232,22 @@ public sealed class ProfileEditorViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public bool HasLinkableProfiles => !IsEditMode && LinkableProfiles.Count > 0;
-    public bool IsCreateNewMode => !IsLinkExistingMode;
+    public bool IsCreateNewMode
+    {
+        get => !IsLinkExistingMode;
+        set
+        {
+            if (value)
+            {
+                IsLinkExistingMode = false;
+            }
+        }
+    }
+
+    public void SetNoticeMessage(string message)
+    {
+        ValidationMessage = message;
+    }
 
     public bool IsLinkExistingMode
     {
@@ -560,27 +620,50 @@ public sealed class ProfileEditorViewModel : INotifyPropertyChanged, IDisposable
 
         SelectedIconChoice = AvailableIcons.FirstOrDefault();
 
-        // Download thumbnails asynchronously so the user can preview multiple icon candidates.
-        foreach (var choice in AvailableIcons.Where(c => !string.IsNullOrWhiteSpace(c.ImageUrl) && c.PreviewImage is null).ToList())
-        {
-            var cached = await _iconService.DownloadAndCacheIconAsync(choice.ImageUrl!);
-            if (cached is not null && !_disposed)
-            {
-                choice.CachedFileName = cached;
-                choice.PreviewImage = _iconService.LoadDisplayIcon(cached, null, false);
+        _thumbnailCts?.Cancel();
+        _thumbnailCts?.Dispose();
+        _thumbnailCts = new CancellationTokenSource();
+        var thumbToken = _thumbnailCts.Token;
 
-                // Trigger UI refresh for this item and composite preview if currently selected.
-                var idx = AvailableIcons.IndexOf(choice);
-                if (idx >= 0)
+        // Download thumbnails concurrently and update existing IconChoiceItem instances on the UI thread
+        // so DataTemplate bindings refresh cleanly without resetting ListBox.SelectedItem.
+        var toDownload = AvailableIcons
+            .Where(c => !string.IsNullOrWhiteSpace(c.ImageUrl) && c.PreviewImage is null)
+            .ToList();
+
+        var downloadTasks = toDownload.Select(async choice =>
+        {
+            try
+            {
+                var cached = await _iconService.DownloadAndCacheIconAsync(choice.ImageUrl!, thumbToken);
+                if (cached is null || thumbToken.IsCancellationRequested || _disposed)
                 {
-                    AvailableIcons[idx] = choice;
-                    if (ReferenceEquals(SelectedIconChoice, choice))
+                    return;
+                }
+
+                await _dispatcher.InvokeAsync(() =>
+                {
+                    if (thumbToken.IsCancellationRequested || _disposed)
+                    {
+                        return;
+                    }
+
+                    choice.CachedFileName = cached;
+                    choice.PreviewImage = _iconService.LoadDisplayIcon(cached, null, false);
+
+                    if (SelectedIconChoice is null || ReferenceEquals(SelectedIconChoice, choice))
                     {
                         RefreshCompositePreview();
                     }
-                }
+                });
             }
-        }
+            catch (OperationCanceledException)
+            {
+                // Superseded by another selection or dialog closed.
+            }
+        });
+
+        await Task.WhenAll(downloadTasks);
     }
 
     private void RefreshCompositePreview()
@@ -634,5 +717,7 @@ public sealed class ProfileEditorViewModel : INotifyPropertyChanged, IDisposable
         _searchDebounceTimer.Tick -= OnSearchDebounceTick;
         _searchCts?.Cancel();
         _searchCts?.Dispose();
+        _thumbnailCts?.Cancel();
+        _thumbnailCts?.Dispose();
     }
 }

@@ -421,6 +421,8 @@ public sealed class ProfileManagerService : IProfileManagerService
                    !string.IsNullOrWhiteSpace(app.ExecutableName) &&
                    string.Equals(p.ExecutableName, app.ExecutableName, StringComparison.OrdinalIgnoreCase))
                ?? _platforms.FirstOrDefault(p =>
-                   string.Equals(p.ProcessName, app.ProcessName, StringComparison.OrdinalIgnoreCase));
+                   string.Equals(p.ProcessName, app.ProcessName, StringComparison.OrdinalIgnoreCase))
+               ?? _platforms.FirstOrDefault(p =>
+                   ApplicationMetadataResolver.AreSamePlatformFamily(p.ProcessName, app.ProcessName));
     }
 }

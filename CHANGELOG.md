@@ -2,6 +2,35 @@
 
 All notable changes to **Once MKB Macro** are documented here and synced with [GitHub Releases](https://github.com/XanielKusa/Once-MKB-Macro/releases) for the in-app Changelog viewer.
 
+## v0.3.0 — 2026-12-30
+
+### Added
+- **Live-Switching Theme System & 3 Built-In Presets:** Added **Appearance & Themes** under **Settings** with **Light Mode** (white), **Night Mode** (grey-ish slate, default), and **Dark Mode** (true black/OLED). All 3 built-in palettes meet WCAG AA contrast ($\ge 4.5{:}1$) for primary and accent-button text and swap live without restarting via 45 semantic `{DynamicResource}` color tokens across all standard windows (keeping recording overlays high-contrast dark/red over games).
+- **Custom Theme Studio — Option 1 (Customize from Base):** Pick any built-in or saved custom theme as a base and customize 8 guided color slots using **both** direct hex entry (`#RGB`, `#RRGGBB`, or `RRGGBB`) and an interactive 2D HSV **Saturation/Value gradient + Hue rainbow bar** picker with live RGB readout, smart derived shades, per-slot/full reset, mini-preview card, and optional **Preview live on main window** (reverts cleanly on Cancel).
+- **Custom Theme Studio — Option 2 (AI Theme Generator):** Generates a copyable 45-token prompt (with clipboard copy confirmation + popup alert) that you can paste into any AI assistant to design a theme inspired by any app, game, or movie, then paste back the returned list (`Key=#RRGGBB`, `Key: #RRGGBB`, JSON, or XAML `<Color>`) with fallback filling, swatch strip, and WCAG AA contrast warnings.
+- **Saved Focused App Profiles Manager:** Added a **Manage** button in Focused Apps (plus **Manage Saved Profiles** on the onboarding card and **Settings → Saved Focused App Profiles**) to view all saved profiles across all apps/platforms with search filtering, badges (`ACTIVE`, `SHARED`, `SESSION ONLY`), **Open**, and **Remove** (with confirmation and immediate persistence).
+- **Copy / Move Presets from General to Focused Apps:** Added a **`From General`** picker (and **`Import from General…`** shortcut on the empty Favourites card) to **Copy** or **Move** selected presets and their linked macros into the active Focused Apps profile with regenerated IDs and preserved per-preset hotkeys. Also added a **`Start with a copy of my saved presets & macros from General`** checkbox when creating a new Focused Apps profile.
+- **Clickable Privilege Mode (UAC Relaunch):** Clicking **`Mode: Standard`** in **Settings** prompts to stop active macros/recording, save settings, and relaunch **Once MKB Macro** as Administrator via UAC (silent if cancelled). When elevated, it displays a green **`Mode: Administrator`** badge.
+- **Expanded Automated Test Suite:** Expanded from 76 to 89 passing zero-dependency tests covering themes, WCAG contrast, HSV/derived color math, AI prompt generation/parsing, settings theme sanitization, GeForce NOW / explorer shell detection, profile editor `IsCreateNewMode` binding, icon thumbnail notifications, profile manager lifecycle, and General-to-Focused-Apps transfers.
+
+### Changed
+- **Moved Footer Utilities into Settings:** Consolidated **Privilege Mode**, **Settings File Location / Open Folder**, and **Changelog** inside **Settings** for a cleaner main workspace.
+- **Theme-Aware Native Control Styling:** Added `{DynamicResource}` styles for `PrimaryButtonStyle`, `CheckBox`, `RadioButton`, `ToolTip`, `ContextMenu`, `MenuItem`, `Separator`, and disabled control states across all themes.
+- **Top-Anchored Saved Presets List:** Removed the hardcoded `MaxHeight="470"` cap and anchored the Favourites `ScrollViewer` to the top so saved presets sit cleanly directly beneath the filter bar at any window height.
+- **GeForce NOW Multi-Process Unification:** Unified `GeForceNOW`, `GeForceNOWStreamer`, `GeForceNOWContainer`, and `GeForceNOWCEF` under the same **GeForce NOW** platform family for detection, profile matching, and Window Focus Filtering, and allowed empty-title fullscreen multi-game stream windows to appear in the Running Apps picker.
+
+### Fixed
+- **GeForce NOW Switching to Windows Explorer:** Ignored Windows 10/11 Alt+Tab, Win+Tab, Task View, and `explorer.exe` shell overlay classes (`XamlExplorerHostIslandWindow`, `MultitaskingViewFrame`, `TaskSwitcherWnd`, `ForegroundStaging`, etc.) while keeping real File Explorer folder windows (`CabinetWClass` / `ExploreWClass`), so Alt+Tabbing out of an active GeForce NOW game retains **GeForce NOW** instead of switching to Windows Explorer.
+- **Crash When Clicking `Link` / `Link Existing Preset`:** Added the missing setter on `ProfileEditorViewModel.IsCreateNewMode` required by WPF's default TwoWay `RadioButton.IsChecked` binding, and added a clear notice banner when no other saved profiles exist to link yet.
+- **Blank Online Icon Thumbnails in Create/Edit Profile:** Implemented `INotifyPropertyChanged` on `IconChoiceItem`, switched thumbnail downloads to concurrent tasks with cancellation, and updated items on the UI dispatcher so downloaded Steam / App Store previews and the composite Preview render immediately.
+- **Invisible Hover Tooltips:** Styled `ToolTip` (and right-click `ContextMenu`/`MenuItem`) with active theme brushes so light `PrimaryTextBrush` no longer renders invisibly on WPF's default light-gray tooltip background.
+- **Clipped `TextBox`, `ComboBox`, and Onboarding Buttons:** Removed duplicate `Margin="{TemplateBinding Padding}"` from `TextBox`'s `PART_ContentHost` (fixing vertical text clipping in fixed-height inputs), added `ContentTemplateSelector`/`ContentStringFormat` plus `ThemeDefinition.ToString()` so `Reference Palette` displays the theme name instead of the class name, and converted the Focused Apps onboarding button row to a centered `WrapPanel` so all four buttons fit without clipping.
+
+### Removed
+- **Main Window Footer Bar:** Removed the bottom `Default Start/Stop • Emergency Stop` reminder row and moved the footer action buttons into **Settings**.
+
+---
+
 ## v0.2.1 — 2026-12-29
 
 ### Added

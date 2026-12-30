@@ -9,7 +9,7 @@
         MinWidth="520"
         MinHeight="400"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource AppBgBrush}">
+        Background="{DynamicResource AppBgBrush}">
 
     <Grid Margin="16">
         <Grid.RowDefinitions>
@@ -32,7 +32,7 @@
                                FontWeight="Bold"/>
                     <TextBlock Text="{Binding StatusSummary}"
                                FontSize="12"
-                               Foreground="{StaticResource SecondaryTextBrush}"
+                               Foreground="{DynamicResource SecondaryTextBrush}"
                                Margin="0,3,0,0"/>
                 </StackPanel>
 
@@ -61,16 +61,16 @@
                                Margin="0,0,0,10"/>
                     <ProgressBar IsIndeterminate="True"
                                  Height="6"
-                                 Foreground="{StaticResource AccentBrush}"
-                                 Background="#11151E"
+                                 Foreground="{DynamicResource AccentBrush}"
+                                 Background="{DynamicResource InputBgBrush}"
                                  BorderThickness="0"/>
                 </StackPanel>
             </Border>
 
             <!-- Friendly Error State -->
             <Border Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}"
-                    Background="#3B1A20"
-                    BorderBrush="#EF4444"
+                    Background="{DynamicResource DangerBgBrush}"
+                    BorderBrush="{DynamicResource DangerBrush}"
                     BorderThickness="1"
                     CornerRadius="10"
                     Padding="16"
@@ -79,11 +79,11 @@
                     <TextBlock Text="Could Not Load Changelog"
                                FontSize="14"
                                FontWeight="Bold"
-                               Foreground="#FCA5A5"
+                               Foreground="{DynamicResource DangerTextBrush}"
                                Margin="0,0,0,6"/>
                     <TextBlock Text="{Binding ErrorMessage}"
                                FontSize="12"
-                               Foreground="#FECACA"
+                               Foreground="{DynamicResource DangerTextBrush}"
                                TextWrapping="Wrap"
                                Margin="0,0,0,12"/>
                     <StackPanel Orientation="Horizontal">
@@ -109,7 +109,7 @@
                                Margin="0,0,0,4"/>
                     <TextBlock Text="No published GitHub Releases were found for this repository yet."
                                FontSize="12"
-                               Foreground="{StaticResource SecondaryTextBrush}"
+                               Foreground="{DynamicResource SecondaryTextBrush}"
                                TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
@@ -125,16 +125,16 @@
                                     <!-- Release Title Row -->
                                     <DockPanel Margin="0,0,0,6">
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Border Background="#1E3A8A" CornerRadius="5" Padding="8,3" Margin="0,0,8,0">
-                                                <TextBlock Text="{Binding TagName}" FontSize="11" FontWeight="Bold" Foreground="#EFF6FF"/>
+                                            <Border Background="{DynamicResource KindKeyBgBrush}" CornerRadius="5" Padding="8,3" Margin="0,0,8,0">
+                                                <TextBlock Text="{Binding TagName}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource OnAccentTextBrush}"/>
                                             </Border>
 
                                             <Border Visibility="{Binding IsLatest, Converter={StaticResource BoolToVis}}"
-                                                    Background="#14532D"
+                                                    Background="{DynamicResource RunningBgBrush}"
                                                     CornerRadius="5"
                                                     Padding="7,3"
                                                     Margin="0,0,8,0">
-                                                <TextBlock Text="LATEST" FontSize="10" FontWeight="Bold" Foreground="#DCFCE7"/>
+                                                <TextBlock Text="LATEST" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource RunningTextBrush}"/>
                                             </Border>
 
                                             <TextBlock Text="{Binding Name}"
@@ -147,10 +147,10 @@
                                                    HorizontalAlignment="Right"
                                                    VerticalAlignment="Center"
                                                    FontSize="11"
-                                                   Foreground="{StaticResource SecondaryTextBrush}"/>
+                                                   Foreground="{DynamicResource SecondaryTextBrush}"/>
                                     </DockPanel>
 
-                                    <Separator Background="#283042" Margin="0,4,0,10"/>
+                                    <Separator Margin="0,4,0,10"/>
 
                                     <!-- Categorized Sections -->
                                     <ItemsControl ItemsSource="{Binding Sections}"
@@ -164,19 +164,19 @@
                                                                Margin="0,0,0,4">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
-                                                                <Setter Property="Foreground" Value="#93C5FD"/>
+                                                                <Setter Property="Foreground" Value="{DynamicResource LinkTextBrush}"/>
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding CategoryKey}" Value="Added">
-                                                                        <Setter Property="Foreground" Value="#4ADE80"/>
+                                                                        <Setter Property="Foreground" Value="{DynamicResource RunningTextBrush}"/>
                                                                     </DataTrigger>
                                                                     <DataTrigger Binding="{Binding CategoryKey}" Value="Changed">
-                                                                        <Setter Property="Foreground" Value="#60A5FA"/>
+                                                                        <Setter Property="Foreground" Value="{DynamicResource LinkTextBrush}"/>
                                                                     </DataTrigger>
                                                                     <DataTrigger Binding="{Binding CategoryKey}" Value="Fixed">
-                                                                        <Setter Property="Foreground" Value="#FBBF24"/>
+                                                                        <Setter Property="Foreground" Value="{DynamicResource WaitingTextBrush}"/>
                                                                     </DataTrigger>
                                                                     <DataTrigger Binding="{Binding CategoryKey}" Value="Removed">
-                                                                        <Setter Property="Foreground" Value="#F87171"/>
+                                                                        <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}"/>
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
@@ -193,12 +193,12 @@
                                                                     </Grid.ColumnDefinitions>
                                                                     <TextBlock Grid.Column="0"
                                                                                Text="•"
-                                                                               Foreground="{StaticResource SecondaryTextBrush}"
+                                                                               Foreground="{DynamicResource SecondaryTextBrush}"
                                                                                FontSize="12"/>
                                                                     <TextBlock Grid.Column="1"
                                                                                Text="{Binding}"
                                                                                FontSize="12"
-                                                                               Foreground="#E2E8F0"
+                                                                               Foreground="{DynamicResource PrimaryTextBrush}"
                                                                                TextWrapping="Wrap"/>
                                                                 </Grid>
                                                             </DataTemplate>
@@ -212,7 +212,7 @@
                                     <TextBlock Text="No release notes were provided for this release."
                                                FontSize="12"
                                                FontStyle="Italic"
-                                               Foreground="{StaticResource SecondaryTextBrush}">
+                                               Foreground="{DynamicResource SecondaryTextBrush}">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
                                                 <Setter Property="Visibility" Value="Collapsed"/>
@@ -236,7 +236,7 @@
                                                 <TextBlock x:Name="Txt"
                                                            Text="{TemplateBinding Content}"
                                                            FontSize="11"
-                                                           Foreground="#93C5FD"/>
+                                                           Foreground="{DynamicResource LinkTextBrush}"/>
                                                 <ControlTemplate.Triggers>
                                                     <Trigger Property="IsMouseOver" Value="True">
                                                         <Setter TargetName="Txt" Property="TextDecorations" Value="Underline"/>
@@ -257,7 +257,7 @@
         <DockPanel Grid.Row="2" Margin="2,6,2,0">
             <TextBlock Text="Source: github.com/XanielKusa/Once-MKB-Macro/releases"
                        FontSize="11"
-                       Foreground="{StaticResource SecondaryTextBrush}"
+                       Foreground="{DynamicResource SecondaryTextBrush}"
                        VerticalAlignment="Center"/>
             <Button Content="Close"
                     Click="Close_Click"

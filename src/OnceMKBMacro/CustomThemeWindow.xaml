@@ -1,0 +1,518 @@
+<Window x:Class="OnceMKBMacro.CustomThemeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:OnceMKBMacro.Controls"
+        xmlns:vm="clr-namespace:OnceMKBMacro.ViewModels"
+        Title="{Binding WindowTitle}"
+        Icon="pack://application:,,,/Assets/app.ico"
+        Width="780"
+        Height="680"
+        MinWidth="700"
+        MinHeight="580"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBgBrush}">
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Mode Switcher + Theme Name -->
+        <Border Grid.Row="0" Style="{StaticResource CardStyle}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="16"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0"
+                        Background="{DynamicResource SubtleBgBrush}"
+                        BorderBrush="{DynamicResource CardBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="4"
+                        VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="Customize from Base"
+                                Command="{Binding SelectBaseEditorModeCommand}"
+                                Cursor="Hand"
+                                FontWeight="Bold"
+                                FontSize="12"
+                                Margin="0,0,4,0">
+                            <Button.Style>
+                                <Style TargetType="Button">
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="12,6">
+                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsBaseEditorMode}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource OnAccentTextBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+
+                        <Button Content="AI Theme Generator"
+                                Command="{Binding SelectAiGeneratorModeCommand}"
+                                Cursor="Hand"
+                                FontWeight="Bold"
+                                FontSize="12">
+                            <Button.Style>
+                                <Style TargetType="Button">
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="12,6">
+                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsAiImportMode}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource OnAccentTextBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                    <TextBlock Text="CUSTOM THEME NAME"
+                               FontSize="10"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource SecondaryTextBrush}"
+                               Margin="0,0,0,4"/>
+                    <TextBox Text="{Binding ThemeName, UpdateSourceTrigger=PropertyChanged}"
+                             MaxLength="60"
+                             Height="32"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Validation Banner -->
+        <Border Grid.Row="1"
+                Visibility="{Binding HasValidationMessage, Converter={StaticResource BoolToVis}}"
+                Background="{DynamicResource DangerBgBrush}"
+                BorderBrush="{DynamicResource DangerBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="10,8"
+                Margin="0,0,0,10">
+            <TextBlock Text="{Binding ValidationMessage}"
+                       Foreground="{DynamicResource DangerTextBrush}"
+                       FontSize="12"
+                       TextWrapping="Wrap"/>
+        </Border>
+
+        <!-- BODY -->
+        <Grid Grid.Row="2">
+            <!-- OPTION 1: Customize from Base -->
+            <Grid Visibility="{Binding IsBaseEditorMode, Converter={StaticResource BoolToVis}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.25*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Left: Base Theme Picker + 8 Editable Color Slots -->
+                <Border Grid.Column="0" Style="{StaticResource CardStyle}" Margin="0">
+                    <DockPanel>
+                        <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel>
+                                <TextBlock Text="BASE THEME"
+                                           FontSize="10"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource SecondaryTextBrush}"
+                                           Margin="0,0,0,4"/>
+                                <ComboBox ItemsSource="{Binding BaseThemeOptions}"
+                                          SelectedItem="{Binding SelectedBaseTheme}"
+                                          Height="32">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Margin="0,0,8,0"/>
+                                                <TextBlock Text="{Binding BadgeText}" FontSize="9" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
+
+                            <Button Grid.Column="1"
+                                    Content="Reset All"
+                                    Command="{Binding ResetAllToBaseCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Padding="10,5"
+                                    FontSize="11"
+                                    Margin="8,16,0,0"
+                                    VerticalAlignment="Top"
+                                    ToolTip="Revert all overrides back to the selected base theme"/>
+                        </Grid>
+
+                        <TextBlock DockPanel.Dock="Top"
+                                   Text="Select a slot below to edit it with the color gradient or type a hex code directly. Related shades update automatically."
+                                   FontSize="11"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,8"/>
+
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding EditableSlots}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:EditableColorSlot}">
+                                        <Border Margin="0,0,0,6"
+                                                CornerRadius="7"
+                                                BorderThickness="1"
+                                                Padding="8,6"
+                                                Cursor="Hand"
+                                                MouseLeftButtonDown="SlotRow_MouseLeftButtonDown">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{DynamicResource SubtleBgBrush}"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                            <Setter Property="Background" Value="{DynamicResource SelectedBgBrush}"/>
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="10"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="8"/>
+                                                    <ColumnDefinition Width="88"/>
+                                                    <ColumnDefinition Width="6"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+
+                                                <Border Grid.Column="0"
+                                                        Width="26"
+                                                        Height="26"
+                                                        CornerRadius="5"
+                                                        Background="{Binding SwatchBrush}"
+                                                        BorderBrush="{DynamicResource StrongBorderBrush}"
+                                                        BorderThickness="1"/>
+
+                                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding DisplayName}" FontSize="12" FontWeight="SemiBold"/>
+                                                    <TextBlock Text="{Binding Description}" FontSize="10" Foreground="{DynamicResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+
+                                                <TextBox Grid.Column="4"
+                                                         Text="{Binding HexText, UpdateSourceTrigger=PropertyChanged}"
+                                                         FontFamily="Consolas, Segoe UI"
+                                                         FontSize="11"
+                                                         Height="28"
+                                                         Padding="6,3"
+                                                         MaxLength="9"
+                                                         GotKeyboardFocus="SlotHex_GotFocus"/>
+
+                                                <Button Grid.Column="6"
+                                                        Content="↺"
+                                                        Command="{Binding ResetCommand}"
+                                                        Padding="6,3"
+                                                        FontSize="11"
+                                                        ToolTip="Reset this color to base theme">
+                                                    <Button.Style>
+                                                        <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                                            <Setter Property="Visibility" Value="Hidden"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsModified}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Button.Style>
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+
+                <!-- Right: Interactive HSV Color Gradient Picker + Live Mini-Preview -->
+                <StackPanel Grid.Column="2">
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding SelectedSlotTitle}" FontSize="13" FontWeight="Bold"/>
+                            <TextBlock Text="{Binding SelectedSlotDescription}"
+                                       FontSize="10"
+                                       Foreground="{DynamicResource SecondaryTextBrush}"
+                                       Margin="0,2,0,10"
+                                       TextWrapping="Wrap"/>
+
+                            <controls:ColorGradientPicker SelectedHex="{Binding PickerHex, Mode=TwoWay}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Mini-Preview Card -->
+                    <Border Background="{Binding PreviewAppBgBrush}"
+                            BorderBrush="{Binding PreviewCardBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="10">
+                        <StackPanel>
+                            <TextBlock Text="MINI PREVIEW"
+                                       FontSize="9"
+                                       FontWeight="Bold"
+                                       Foreground="{Binding PreviewSecondaryTextBrush}"
+                                       Margin="0,0,0,6"/>
+                            <Border Background="{Binding PreviewCardBgBrush}"
+                                    BorderBrush="{Binding PreviewCardBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="10">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <Border Background="{Binding PreviewRunningBgBrush}" CornerRadius="8" Padding="7,2">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Ellipse Width="6" Height="6" Fill="{Binding PreviewRunningBrush}" Margin="0,0,5,0"/>
+                                                <TextBlock Text="Running" FontSize="10" FontWeight="Bold" Foreground="{Binding PreviewPrimaryTextBrush}"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <Border Background="{Binding PreviewKindKeyboardBrush}" CornerRadius="3" Padding="4,1" Margin="0,0,4,0">
+                                                <TextBlock Text="KB" FontSize="8" FontWeight="Bold" Foreground="White"/>
+                                            </Border>
+                                            <Border Background="{Binding PreviewKindMouseBrush}" CornerRadius="3" Padding="4,1" Margin="0,0,4,0">
+                                                <TextBlock Text="MS" FontSize="8" FontWeight="Bold" Foreground="White"/>
+                                            </Border>
+                                            <Border Background="{Binding PreviewKindMacroBrush}" CornerRadius="3" Padding="4,1">
+                                                <TextBlock Text="MC" FontSize="8" FontWeight="Bold" Foreground="White"/>
+                                            </Border>
+                                        </StackPanel>
+                                    </DockPanel>
+
+                                    <Border Background="{Binding PreviewInputBgBrush}"
+                                            BorderBrush="{Binding PreviewInputBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="5"
+                                            Padding="8,5"
+                                            Margin="0,0,0,8">
+                                        <TextBlock Text="Sample input text" FontSize="11" Foreground="{Binding PreviewPrimaryTextBrush}"/>
+                                    </Border>
+
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Background="{Binding PreviewAccentBrush}" CornerRadius="5" Padding="12,5" Margin="0,0,8,0">
+                                            <TextBlock Text="Start" FontSize="11" FontWeight="Bold" Foreground="{Binding PreviewOnAccentTextBrush}"/>
+                                        </Border>
+                                        <Border Background="{Binding PreviewSecondaryBtnBgBrush}"
+                                                BorderBrush="{Binding PreviewStrongBorderBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="5"
+                                                Padding="10,5">
+                                            <TextBlock Text="Secondary" FontSize="11" FontWeight="SemiBold" Foreground="{Binding PreviewPrimaryTextBrush}"/>
+                                        </Border>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+
+            <!-- OPTION 2: AI Theme Generator -->
+            <ScrollViewer Visibility="{Binding IsAiImportMode, Converter={StaticResource BoolToVis}}"
+                          VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <!-- Step 1: Copy AI Prompt -->
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,6">
+                                <StackPanel>
+                                    <TextBlock Text="STEP 1 — COPY PROMPT FOR YOUR AI" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                    <TextBlock Text="Paste this prompt into any AI assistant, describe your movie, game, or app aesthetic, and ask for the 45-token hex list."
+                                               FontSize="11"
+                                               Foreground="{DynamicResource SecondaryTextBrush}"
+                                               Margin="0,2,0,0"
+                                               TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <Button Content="Copy Prompt to Clipboard"
+                                        Click="CopyPrompt_Click"
+                                        Style="{StaticResource PrimaryButtonStyle}"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Margin="12,0,0,0"/>
+                            </DockPanel>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <TextBlock Text="Reference Palette:" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <ComboBox ItemsSource="{Binding BaseThemeOptions}"
+                                          SelectedItem="{Binding SelectedAiFallbackTheme}"
+                                          DisplayMemberPath="Name"
+                                          Width="190"
+                                          Height="28"/>
+                                <Border Visibility="{Binding PromptCopiedRecently, Converter={StaticResource BoolToVis}}"
+                                        Background="{DynamicResource RunningBgBrush}"
+                                        BorderBrush="{DynamicResource RunningBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="5"
+                                        Padding="8,3"
+                                        Margin="10,0,0,0">
+                                    <TextBlock Text="Copied to clipboard!" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource RunningTextBrush}"/>
+                                </Border>
+                            </StackPanel>
+
+                            <TextBox Text="{Binding AiPromptText, Mode=OneWay}"
+                                     IsReadOnly="True"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     VerticalScrollBarVisibility="Auto"
+                                     VerticalContentAlignment="Top"
+                                     FontFamily="Consolas, Segoe UI"
+                                     FontSize="11"
+                                     Height="135"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Step 2: Paste AI Output & Parse -->
+                    <Border Style="{StaticResource CardStyle}" Margin="0">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,6">
+                                <TextBlock Text="STEP 2 — PASTE AI COLOR LIST &amp; PREVIEW"
+                                           FontSize="11"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource SecondaryTextBrush}"
+                                           VerticalAlignment="Center"/>
+                                <Button Content="Parse &amp; Preview"
+                                        Command="{Binding ParseAiThemeCommand}"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        HorizontalAlignment="Right"
+                                        Padding="12,5"/>
+                            </DockPanel>
+
+                            <TextBox Text="{Binding AiPastedText, UpdateSourceTrigger=PropertyChanged}"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     VerticalScrollBarVisibility="Auto"
+                                     VerticalContentAlignment="Top"
+                                     FontFamily="Consolas, Segoe UI"
+                                     FontSize="11"
+                                     Height="130"
+                                     Margin="0,0,0,8"
+                                     ToolTip="Paste Key=#RRGGBB lines, JSON, or XAML Color entries here"/>
+
+                            <!-- Parse Result Status -->
+                            <Border Visibility="{Binding HasAiParseStatus, Converter={StaticResource BoolToVis}}"
+                                    CornerRadius="6"
+                                    BorderThickness="1"
+                                    Padding="10,7"
+                                    Margin="0,0,0,8">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="{DynamicResource DangerBgBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding AiParseSucceeded}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource RunningBgBrush}"/>
+                                                <Setter Property="BorderBrush" Value="{DynamicResource RunningBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding AiParseStatus}" FontSize="11" FontWeight="SemiBold">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding AiParseSucceeded}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource RunningTextBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding AiWarningsText}"
+                                               Visibility="{Binding HasAiWarnings, Converter={StaticResource BoolToVis}}"
+                                               FontSize="10"
+                                               Foreground="{DynamicResource WaitingTextBrush}"
+                                               Margin="0,3,0,0"
+                                               TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Parsed Swatch Strip -->
+                            <ItemsControl ItemsSource="{Binding ParsedSwatches}"
+                                          Visibility="{Binding AiParseSucceeded, Converter={StaticResource BoolToVis}}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:ParsedSwatchItem}">
+                                        <Border Background="{DynamicResource SubtleBgBrush}"
+                                                BorderBrush="{DynamicResource CardBorderBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="5"
+                                                Padding="5,3"
+                                                Margin="0,0,6,6">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Border Width="14" Height="14" CornerRadius="3" Background="{Binding SwatchBrush}" BorderBrush="{DynamicResource StrongBorderBrush}" BorderThickness="1" Margin="0,0,5,0"/>
+                                                <TextBlock Text="{Binding Label}" FontSize="9" FontWeight="SemiBold" Margin="0,0,4,0"/>
+                                                <TextBlock Text="{Binding Hex}" FontSize="9" FontFamily="Consolas, Segoe UI" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- FOOTER -->
+        <DockPanel Grid.Row="3" Margin="0,12,0,0">
+            <CheckBox IsChecked="{Binding PreviewLiveOnApp}"
+                      Content="Preview live on main window"
+                      VerticalAlignment="Center"/>
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Cancel"
+                        Click="Cancel_Click"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        MinWidth="90"
+                        Margin="0,0,8,0"/>
+                <Button Content="{Binding SaveButtonText}"
+                        Click="Save_Click"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        MinWidth="156"
+                        Height="34"/>
+            </StackPanel>
+        </DockPanel>
+    </Grid>
+</Window>

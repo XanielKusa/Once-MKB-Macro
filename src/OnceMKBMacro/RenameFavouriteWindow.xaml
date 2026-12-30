@@ -7,21 +7,21 @@
         SizeToContent="Height"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource AppBgBrush}">
+        Background="{DynamicResource AppBgBrush}">
 
     <Grid Margin="16">
         <Border Style="{StaticResource CardStyle}" Margin="0">
             <StackPanel>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
-                    <Border x:Name="BadgeBorder" CornerRadius="4" Padding="6,2" Margin="0,0,8,0" VerticalAlignment="Center" Background="#1E3A8A">
-                        <TextBlock x:Name="BadgeText" FontSize="9" FontWeight="Bold" Foreground="#F8FAFC"/>
+                    <Border x:Name="BadgeBorder" CornerRadius="4" Padding="6,2" Margin="0,0,8,0" VerticalAlignment="Center" Background="{DynamicResource KindKeyBgBrush}">
+                        <TextBlock x:Name="BadgeText" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource OnAccentTextBrush}"/>
                     </Border>
                     <TextBlock Text="Rename Preset" FontSize="15" FontWeight="Bold" VerticalAlignment="Center"/>
                 </StackPanel>
 
                 <TextBlock Text="New name:"
                            FontSize="12"
-                           Foreground="{StaticResource SecondaryTextBrush}"
+                           Foreground="{DynamicResource SecondaryTextBrush}"
                            Margin="0,0,0,5"/>
 
                 <TextBox x:Name="NameTextBox"
@@ -30,7 +30,7 @@
                          FontSize="13"/>
 
                 <TextBlock x:Name="ErrorText"
-                           Foreground="#FCA5A5"
+                           Foreground="{DynamicResource DangerTextBrush}"
                            FontSize="11"
                            Margin="0,6,0,0"
                            Visibility="Collapsed"/>
@@ -44,26 +44,9 @@
                     <Button Content="Save Name"
                             IsDefault="True"
                             Click="Save_Click"
+                            Style="{StaticResource PrimaryButtonStyle}"
                             MinWidth="106"
-                            Height="34"
-                            Cursor="Hand"
-                            FontWeight="Bold"
-                            Foreground="White">
-                        <Button.Style>
-                            <Style TargetType="Button">
-                                <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="Button">
-                                            <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="14,6">
-                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            </Border>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </Button.Style>
-                    </Button>
+                            Height="34"/>
                 </StackPanel>
             </StackPanel>
         </Border>

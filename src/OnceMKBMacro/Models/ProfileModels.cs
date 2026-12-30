@@ -147,3 +147,18 @@ public sealed class ProfileDisplayItem
 
     public override string ToString() => DisplayName;
 }
+
+/// <summary>
+/// Summary row for viewing and removing any saved Focused App profile in the profile manager dialog.
+/// </summary>
+public sealed class SavedProfileOverviewItem
+{
+    public string ProfileId { get; init; } = string.Empty;
+    public string Name { get; init; } = string.Empty;
+    public ImageSource? Icon { get; init; }
+    public string LinkedPlatformsSummary { get; init; } = string.Empty;
+    public string ConfigSummary { get; init; } = string.Empty;
+    public bool IsSessionOnly { get; init; }
+    public bool IsSharedAcrossPlatforms { get; init; }
+    public bool IsActive { get; init; }
+}

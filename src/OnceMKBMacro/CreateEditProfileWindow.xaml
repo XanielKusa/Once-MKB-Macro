@@ -10,7 +10,7 @@
         MinWidth="540"
         MinHeight="560"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource AppBgBrush}">
+        Background="{DynamicResource AppBgBrush}">
 
     <Grid Margin="16">
         <Grid.RowDefinitions>
@@ -30,14 +30,14 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <Border Width="42" Height="42" CornerRadius="8" Background="#121620" BorderBrush="#2D364B" BorderThickness="1">
+                <Border Width="42" Height="42" CornerRadius="8" Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
                     <Image Source="{Binding PlatformIconPreview}" Width="30" Height="30" RenderOptions.BitmapScalingMode="HighQuality"/>
                 </Border>
 
                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                    <TextBlock Text="TARGET APPLICATION / PLATFORM" FontSize="10" FontWeight="Bold" Foreground="{StaticResource SecondaryTextBrush}"/>
+                    <TextBlock Text="TARGET APPLICATION / PLATFORM" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}"/>
                     <TextBlock Text="{Binding PlatformDisplayName}" FontSize="14" FontWeight="Bold" Margin="0,2,0,0"/>
-                    <TextBlock Text="{Binding PlatformSubtitle}" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}"/>
+                    <TextBlock Text="{Binding PlatformSubtitle}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}"/>
                 </StackPanel>
 
                 <!-- Create vs Link Existing Switcher -->
@@ -59,13 +59,13 @@
         <!-- Validation Banner -->
         <Border Grid.Row="1"
                 Visibility="{Binding HasValidationMessage, Converter={StaticResource BoolToVis}}"
-                Background="#3B1A20"
-                BorderBrush="#EF4444"
+                Background="{DynamicResource DangerBgBrush}"
+                BorderBrush="{DynamicResource DangerBrush}"
                 BorderThickness="1"
                 CornerRadius="8"
                 Padding="10,8"
                 Margin="0,0,0,10">
-            <TextBlock Text="{Binding ValidationMessage}" Foreground="#FCA5A5" FontSize="12" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding ValidationMessage}" Foreground="{DynamicResource DangerTextBrush}" FontSize="12" TextWrapping="Wrap"/>
         </Border>
 
         <!-- CREATE / EDIT NEW PROFILE BODY -->
@@ -77,11 +77,11 @@
                 <Border Style="{StaticResource CardStyle}">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,6">
-                            <TextBlock Text="GAME OR PROFILE NAME" FontSize="11" FontWeight="Bold" Foreground="{StaticResource SecondaryTextBrush}"/>
+                            <TextBlock Text="GAME OR PROFILE NAME" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}"/>
                             <TextBlock Text="Type to search games &amp; icons, or enter any custom name"
                                        HorizontalAlignment="Right"
                                        FontSize="10"
-                                       Foreground="{StaticResource SecondaryTextBrush}"/>
+                                       Foreground="{DynamicResource SecondaryTextBrush}"/>
                         </DockPanel>
 
                         <Grid>
@@ -105,22 +105,22 @@
                         <ProgressBar IsIndeterminate="True"
                                      Height="3"
                                      Margin="0,6,0,0"
-                                     Foreground="{StaticResource AccentBrush}"
-                                     Background="#11151E"
+                                     Foreground="{DynamicResource AccentBrush}"
+                                     Background="{DynamicResource InputBgBrush}"
                                      BorderThickness="0"
                                      Visibility="{Binding IsSearching, Converter={StaticResource BoolToVis}}"/>
 
                         <TextBlock Text="{Binding SearchStatusMessage}"
                                    Visibility="{Binding HasSearchStatusMessage, Converter={StaticResource BoolToVis}}"
                                    FontSize="11"
-                                   Foreground="{StaticResource SecondaryTextBrush}"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"
                                    Margin="0,6,0,0"
                                    TextWrapping="Wrap"/>
 
                         <!-- Autocomplete Suggestions Dropdown -->
                         <Border Visibility="{Binding ShowSuggestionsPopup, Converter={StaticResource BoolToVis}}"
-                                Background="#121620"
-                                BorderBrush="#334155"
+                                Background="{DynamicResource InputBgBrush}"
+                                BorderBrush="{DynamicResource StrongBorderBrush}"
                                 BorderThickness="1"
                                 CornerRadius="8"
                                 Margin="0,8,0,0"
@@ -143,10 +143,10 @@
                                                     </Border>
                                                     <ControlTemplate.Triggers>
                                                         <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter TargetName="Bd" Property="Background" Value="#1E293B"/>
+                                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBgBrush}"/>
                                                         </Trigger>
                                                         <Trigger Property="IsSelected" Value="True">
-                                                            <Setter TargetName="Bd" Property="Background" Value="#1E3A5F"/>
+                                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SelectedBgBrush}"/>
                                                         </Trigger>
                                                     </ControlTemplate.Triggers>
                                                 </ControlTemplate>
@@ -162,12 +162,12 @@
                                                 <ColumnDefinition Width="10"/>
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
-                                            <Border Width="28" Height="28" CornerRadius="5" Background="#1E2534" ClipToBounds="True">
+                                            <Border Width="28" Height="28" CornerRadius="5" Background="{DynamicResource ElevatedBgBrush}" ClipToBounds="True">
                                                 <Image Source="{Binding PrimaryIconUrl}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
                                             </Border>
                                             <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Text="{Binding DisplaySubtitle}" FontSize="10" Foreground="{StaticResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding DisplaySubtitle}" FontSize="10" Foreground="{DynamicResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis"/>
                                             </StackPanel>
                                         </Grid>
                                     </DataTemplate>
@@ -181,7 +181,7 @@
                 <Border Style="{StaticResource CardStyle}">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,8">
-                            <TextBlock Text="PROFILE ICON &amp; PLATFORM OVERLAY" FontSize="11" FontWeight="Bold" Foreground="{StaticResource SecondaryTextBrush}"/>
+                            <TextBlock Text="PROFILE ICON &amp; PLATFORM OVERLAY" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}"/>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                 <Button Content="Use Platform Icon"
                                         Command="{Binding UsePlatformIconCommand}"
@@ -206,13 +206,13 @@
 
                             <!-- Live Composite Preview -->
                             <StackPanel Grid.Column="0" HorizontalAlignment="Center">
-                                <Border Width="64" Height="64" CornerRadius="10" Background="#121620" BorderBrush="#334155" BorderThickness="1">
+                                <Border Width="64" Height="64" CornerRadius="10" Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource StrongBorderBrush}" BorderThickness="1">
                                     <Image Source="{Binding CompositePreviewIcon}"
                                            Width="52"
                                            Height="52"
                                            RenderOptions.BitmapScalingMode="HighQuality"/>
                                 </Border>
-                                <TextBlock Text="Preview" FontSize="10" Foreground="{StaticResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                <TextBlock Text="Preview" FontSize="10" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
                             </StackPanel>
 
                             <StackPanel Grid.Column="2">
@@ -243,8 +243,8 @@
                                                 <Setter.Value>
                                                     <ControlTemplate TargetType="ListBoxItem">
                                                         <Border x:Name="Bd"
-                                                                Background="#141822"
-                                                                BorderBrush="#2C364C"
+                                                                Background="{DynamicResource SubtleBgBrush}"
+                                                                BorderBrush="{DynamicResource CardBorderBrush}"
                                                                 BorderThickness="1"
                                                                 CornerRadius="8"
                                                                 Padding="8,6"
@@ -253,8 +253,8 @@
                                                         </Border>
                                                         <ControlTemplate.Triggers>
                                                             <Trigger Property="IsSelected" Value="True">
-                                                                <Setter TargetName="Bd" Property="Background" Value="#1E3A5F"/>
-                                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SelectedBgBrush}"/>
+                                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                                             </Trigger>
                                                         </ControlTemplate.Triggers>
                                                     </ControlTemplate>
@@ -265,11 +265,11 @@
                                     <ListBox.ItemTemplate>
                                         <DataTemplate DataType="{x:Type vm:IconChoiceItem}">
                                             <StackPanel HorizontalAlignment="Center">
-                                                <Border Width="36" Height="36" CornerRadius="6" Background="#0F131C" Margin="0,0,0,4">
+                                                <Border Width="36" Height="36" CornerRadius="6" Background="{DynamicResource InputBgBrush}" Margin="0,0,0,4">
                                                     <Image Source="{Binding PreviewImage}" Width="30" Height="30" RenderOptions.BitmapScalingMode="HighQuality"/>
                                                 </Border>
                                                 <TextBlock Text="{Binding Label}" FontSize="10" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"/>
-                                                <TextBlock Text="{Binding Provider}" FontSize="9" Foreground="{StaticResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"/>
+                                                <TextBlock Text="{Binding Provider}" FontSize="9" Foreground="{DynamicResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"/>
                                             </StackPanel>
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
@@ -282,12 +282,18 @@
                 <!-- Optional Matching Rule & Notes -->
                 <Border Style="{StaticResource CardStyle}" Margin="0">
                     <StackPanel>
-                        <TextBlock Text="OPTIONAL RECOGNITION RULE &amp; NOTES" FontSize="11" FontWeight="Bold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,8"/>
-                        <TextBlock Text="Window title contains (optional — helps distinguish browser tabs or cloud games):" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                        <TextBlock Text="OPTIONAL RECOGNITION RULE &amp; NOTES" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,8"/>
+                        <TextBlock Text="Window title contains (optional — helps distinguish browser tabs or cloud games):" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4"/>
                         <TextBox Text="{Binding WindowTitleContains, UpdateSourceTrigger=PropertyChanged}" MaxLength="100" Margin="0,0,0,10"/>
 
-                        <TextBlock Text="Notes (optional):" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                        <TextBlock Text="Notes (optional):" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4"/>
                         <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" MaxLength="240"/>
+
+                        <CheckBox IsChecked="{Binding CopyFromGeneral}"
+                                  Content="{Binding CopyFromGeneralLabel}"
+                                  Visibility="{Binding HasGeneralPresets, Converter={StaticResource BoolToVis}}"
+                                  FontSize="12"
+                                  Margin="0,12,0,0"/>
                     </StackPanel>
                 </Border>
             </StackPanel>
@@ -300,10 +306,10 @@
                 Visibility="{Binding IsLinkExistingMode, Converter={StaticResource BoolToVis}}">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                    <TextBlock Text="REUSE AN EXISTING GAME PRESET" FontSize="11" FontWeight="Bold" Foreground="{StaticResource SecondaryTextBrush}"/>
+                    <TextBlock Text="REUSE AN EXISTING GAME PRESET" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}"/>
                     <TextBlock Text="Links the same keyboard, mouse, macros, and favourites to this platform without duplicating settings."
                                FontSize="11"
-                               Foreground="{StaticResource SecondaryTextBrush}"
+                               Foreground="{DynamicResource SecondaryTextBrush}"
                                TextWrapping="Wrap"
                                Margin="0,3,0,0"/>
                 </StackPanel>
@@ -312,7 +318,7 @@
                     <CheckBox IsChecked="{Binding UsePlatformOverlay}"
                               Content="Show platform icon overlay in top-left corner"
                               Margin="0,0,0,8"/>
-                    <TextBlock Text="Optional window title contains:" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                    <TextBlock Text="Optional window title contains:" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4"/>
                     <TextBox Text="{Binding WindowTitleContains, UpdateSourceTrigger=PropertyChanged}" MaxLength="100"/>
                 </StackPanel>
 
@@ -329,13 +335,13 @@
                             <Setter Property="Template">
                                 <Setter.Value>
                                     <ControlTemplate TargetType="ListBoxItem">
-                                        <Border x:Name="Bd" Background="#151923" BorderBrush="#273044" BorderThickness="1" CornerRadius="8" Padding="10,8">
+                                        <Border x:Name="Bd" Background="{DynamicResource SubtleBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8">
                                             <ContentPresenter/>
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsSelected" Value="True">
-                                                <Setter TargetName="Bd" Property="Background" Value="#1E3A5F"/>
-                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SelectedBgBrush}"/>
+                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -351,12 +357,12 @@
                                     <ColumnDefinition Width="10"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <Border Width="34" Height="34" CornerRadius="6" Background="#0F131C">
+                                <Border Width="34" Height="34" CornerRadius="6" Background="{DynamicResource InputBgBrush}">
                                     <Image Source="{Binding Icon}" Width="28" Height="28" RenderOptions.BitmapScalingMode="HighQuality"/>
                                 </Border>
                                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="SemiBold"/>
-                                    <TextBlock Text="{Binding Subtitle}" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}"/>
+                                    <TextBlock Text="{Binding Subtitle}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}"/>
                                 </StackPanel>
                             </Grid>
                         </DataTemplate>
@@ -375,26 +381,9 @@
             <Button Content="{Binding SaveButtonText}"
                     Click="Save_Click"
                     IsEnabled="{Binding IsNotBusySaving}"
+                    Style="{StaticResource PrimaryButtonStyle}"
                     MinWidth="136"
-                    Height="34"
-                    Cursor="Hand"
-                    FontWeight="Bold"
-                    Foreground="White">
-                <Button.Style>
-                    <Style TargetType="Button">
-                        <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
-                        <Setter Property="Template">
-                            <Setter.Value>
-                                <ControlTemplate TargetType="Button">
-                                    <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="14,6">
-                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                    </Border>
-                                </ControlTemplate>
-                            </Setter.Value>
-                        </Setter>
-                    </Style>
-                </Button.Style>
-            </Button>
+                    Height="34"/>
         </StackPanel>
     </Grid>
 </Window>

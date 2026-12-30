@@ -85,4 +85,71 @@ public class ApplicationDetectionTests
         TestAssert.Equal("Final Fantasy XIV", afterSwitch!.DisplayName);
         TestAssert.True(afterSwitch.IsWindowOpen);
     }
+
+    public void Resolver_IgnoresExplorerShellOverlays_ButAllowsRealFileExplorer()
+    {
+        TestAssert.True(ApplicationMetadataResolver.IsIgnoredShellProcess("explorer", "XamlExplorerHostIslandWindow"));
+        TestAssert.True(ApplicationMetadataResolver.IsIgnoredShellProcess("explorer", "MultitaskingViewFrame"));
+        TestAssert.True(ApplicationMetadataResolver.IsIgnoredShellProcess("explorer", "TaskSwitcherWnd"));
+        TestAssert.True(ApplicationMetadataResolver.IsIgnoredShellProcess("explorer", "ForegroundStaging"));
+        TestAssert.True(ApplicationMetadataResolver.IsIgnoredShellProcess("explorer", string.Empty));
+        TestAssert.True(ApplicationMetadataResolver.IsIgnoredShellProcess("explorer", null));
+
+        // Real File Explorer folder window must still be recognized.
+        TestAssert.False(ApplicationMetadataResolver.IsIgnoredShellProcess("explorer", "CabinetWClass"));
+        TestAssert.False(ApplicationMetadataResolver.IsIgnoredShellProcess("explorer", "ExploreWClass"));
+
+        // Non-explorer Alt+Tab overlay class must also be ignored.
+        TestAssert.True(ApplicationMetadataResolver.IsIgnoredShellProcess("SomeHost", "MultitaskingViewFrame"));
+    }
+
+    public void Resolver_UnifiesAllGeForceNowProcesses()
+    {
+        var variants = new[] { "GeForceNOW", "GeForceNOWStreamer", "GeForceNOWContainer", "GeForceNOWCEF" };
+        foreach (var proc in variants)
+        {
+            TestAssert.Equal("GeForce NOW", ApplicationMetadataResolver.ResolveFriendlyName(proc, null, null, null));
+            TestAssert.True(ApplicationMetadataResolver.IsMultiGamePlatform(proc));
+            TestAssert.True(ApplicationMetadataResolver.AreSamePlatformFamily("GeForceNOW", proc));
+        }
+
+        TestAssert.False(ApplicationMetadataResolver.AreSamePlatformFamily("GeForceNOW", "firefox"));
+    }
+
+    public void ProfileManager_MatchesGeForceNowStreamerToLauncherPlatform()
+    {
+        var manager = new ProfileManagerService();
+        var launcher = new DetectedAppInfo(
+            new IntPtr(10),
+            1000,
+            "GeForceNOW",
+            "GeForceNOW.exe",
+            @"C:\Users\Test\AppData\Local\NVIDIA Corporation\GeForceNOW\CEF\GeForceNOW.exe",
+            "GeForce NOW",
+            "GeForce NOW",
+            IsMultiGamePlatform: true);
+
+        var platform = manager.GetOrRegisterPlatform(launcher);
+        manager.CreateProfile(
+            "Cyberpunk 2077",
+            platform,
+            new ProfileIconInfo(),
+            windowTitleContains: null,
+            usePlatformOverlay: true);
+
+        var streamer = new DetectedAppInfo(
+            new IntPtr(20),
+            2000,
+            "GeForceNOWStreamer",
+            "GeForceNOWStreamer.exe",
+            @"C:\Users\Test\AppData\Local\NVIDIA Corporation\GeForceNOW\CEF\GeForceNOWStreamer.exe",
+            "GeForce NOW",
+            "Cyberpunk 2077 on GeForce NOW",
+            IsMultiGamePlatform: true);
+
+        var result = manager.ResolveMatchesForApp(streamer);
+        TestAssert.NotNull(result.Platform);
+        TestAssert.Equal(platform.Id, result.Platform!.Id);
+        TestAssert.Equal(1, result.MatchingAssociations.Count);
+    }
 }

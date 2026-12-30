@@ -14,13 +14,14 @@ public partial class RenameFavouriteWindow : Window
         InitializeComponent();
 
         BadgeText.Text = item.KindBadge;
-        BadgeBorder.Background = new SolidColorBrush(item.Kind switch
+        var brushKey = item.Kind switch
         {
-            FavouriteKind.SpamPreset => Color.FromRgb(0x11, 0x5E, 0x59),
-            FavouriteKind.MousePreset => Color.FromRgb(0xB4, 0x53, 0x09),
-            FavouriteKind.Macro => Color.FromRgb(0x6D, 0x28, 0xD9),
-            _ => Color.FromRgb(0x1E, 0x3A, 0x8A)
-        });
+            FavouriteKind.SpamPreset => "KindKeyboardBgBrush",
+            FavouriteKind.MousePreset => "KindMouseBgBrush",
+            FavouriteKind.Macro => "KindMacroBgBrush",
+            _ => "KindKeyBgBrush"
+        };
+        BadgeBorder.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, brushKey);
 
         NameTextBox.Text = item.Name;
         Loaded += (_, _) =>

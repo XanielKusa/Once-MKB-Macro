@@ -96,13 +96,13 @@ public sealed class WindowFocusService : IWindowFocusService
             {
                 matchedWindow = true;
             }
-            else if (fgPid != 0 &&
-                     target.Handle == IntPtr.Zero &&
-                     target.ProcessId == 0 &&
-                     !string.IsNullOrWhiteSpace(target.ProcessName))
+            else if (fgPid != 0 && !string.IsNullOrWhiteSpace(target.ProcessName))
             {
                 var fgProcessName = ResolveProcessName(fgPid);
-                matchedWindow = string.Equals(fgProcessName, target.ProcessName, StringComparison.OrdinalIgnoreCase);
+                matchedWindow = (target.Handle == IntPtr.Zero &&
+                                 target.ProcessId == 0 &&
+                                 string.Equals(fgProcessName, target.ProcessName, StringComparison.OrdinalIgnoreCase))
+                                || ApplicationMetadataResolver.AreSamePlatformFamily(fgProcessName, target.ProcessName);
             }
         }
 

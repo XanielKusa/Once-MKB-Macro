@@ -120,23 +120,89 @@ public static class ApplicationMetadataResolver
         "Shell_TrayWnd",
         "Shell_SecondaryTrayWnd",
         "NotifyIconOverflowWindow",
-        "Windows.UI.Core.CoreWindow"
+        "Windows.UI.Core.CoreWindow",
+        "XamlExplorerHostIslandWindow",
+        "MultitaskingViewFrame",
+        "TaskSwitcherWnd",
+        "ForegroundStaging",
+        "Shell_InputSwitchTopLevelWindow",
+        "Shell_InputSwitchDismissOverlay",
+        "TopLevelWindowForOverflowXamlIsland",
+        "ApplicationManager_ImmersiveShellWindow"
     };
+
+    private static readonly HashSet<string> RealExplorerWindowClasses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CabinetWClass",
+        "ExploreWClass"
+    };
+
+    public static string GetCanonicalPlatformKey(string? processName)
+    {
+        if (string.IsNullOrWhiteSpace(processName))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = processName.Trim();
+        if (trimmed.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            trimmed = Path.GetFileNameWithoutExtension(trimmed);
+        }
+
+        if (trimmed.StartsWith("geforcenow", StringComparison.OrdinalIgnoreCase))
+        {
+            return "geforcenow";
+        }
+
+        if (trimmed.Equals("parsec", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals("parsecd", StringComparison.OrdinalIgnoreCase))
+        {
+            return "parsec";
+        }
+
+        if (trimmed.Equals("bluestacks", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals("hd-player", StringComparison.OrdinalIgnoreCase))
+        {
+            return "bluestacks";
+        }
+
+        if (trimmed.Equals("ldplayer", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals("dnplayer", StringComparison.OrdinalIgnoreCase))
+        {
+            return "ldplayer";
+        }
+
+        return trimmed.ToLowerInvariant();
+    }
+
+    public static bool AreSamePlatformFamily(string? processA, string? processB)
+    {
+        var keyA = GetCanonicalPlatformKey(processA);
+        var keyB = GetCanonicalPlatformKey(processB);
+        return keyA.Length > 0 && string.Equals(keyA, keyB, StringComparison.Ordinal);
+    }
 
     public static bool IsMultiGamePlatform(
         string? processName,
         string? executableName = null,
         string? displayName = null)
     {
-        if (!string.IsNullOrWhiteSpace(processName) && MultiGameProcessNames.Contains(processName.Trim()))
+        if (!string.IsNullOrWhiteSpace(processName))
         {
-            return true;
+            var trimmed = processName.Trim();
+            if (MultiGameProcessNames.Contains(trimmed) ||
+                trimmed.StartsWith("geforcenow", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(executableName))
         {
             var baseExe = Path.GetFileNameWithoutExtension(executableName.Trim());
-            if (MultiGameProcessNames.Contains(baseExe))
+            if (MultiGameProcessNames.Contains(baseExe) ||
+                baseExe.StartsWith("geforcenow", StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }
@@ -175,6 +241,12 @@ public static class ApplicationMetadataResolver
             return known;
         }
 
+        if (!string.IsNullOrWhiteSpace(cleanProcess) &&
+            cleanProcess.StartsWith("geforcenow", StringComparison.OrdinalIgnoreCase))
+        {
+            return "GeForce NOW";
+        }
+
         var normalizedDesc = NormalizeMetadataCandidate(fileDescription, cleanProcess);
         if (normalizedDesc is not null)
         {
@@ -197,9 +269,21 @@ public static class ApplicationMetadataResolver
 
     public static bool IsIgnoredShellProcess(string? processName, string? windowClassName)
     {
-        if (!string.IsNullOrWhiteSpace(processName) && IgnoredShellProcesses.Contains(processName.Trim()))
+        if (!string.IsNullOrWhiteSpace(processName))
         {
-            return true;
+            var cleanProcess = processName.Trim();
+            if (IgnoredShellProcesses.Contains(cleanProcess))
+            {
+                return true;
+            }
+
+            // Ignore explorer.exe shell overlays (Alt+Tab, Win+Tab, taskbar, desktop, transitions)
+            // unless the window is an actual File Explorer folder window.
+            if (cleanProcess.Equals("explorer", StringComparison.OrdinalIgnoreCase))
+            {
+                return string.IsNullOrWhiteSpace(windowClassName) ||
+                       !RealExplorerWindowClasses.Contains(windowClassName.Trim());
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(windowClassName) && IgnoredWindowClasses.Contains(windowClassName.Trim()))

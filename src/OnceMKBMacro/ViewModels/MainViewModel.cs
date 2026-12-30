@@ -52,6 +52,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly IIconService _iconService;
     private readonly IProfileManagerService _profileManager;
     private readonly IPresetShareService _presetShareService;
+    private readonly IThemeService _themeService;
     private readonly DispatcherTimer _saveDebounceTimer;
 
     private AppSection _activeSection = AppSection.General;
@@ -105,6 +106,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private string? _savedTargetWindowProcessName;
     private bool _soundOnToggle = true;
     private bool _minimizeToTray = true;
+    private readonly List<ThemeDefinition> _customThemes = new();
+    private string _activeThemeId = ThemeService.DefaultThemeId;
+    private ThemeDefinition? _selectedTheme;
+    private bool _isUpdatingThemeSelection;
 
     // Favourites & Macros
     private string _newFavouriteName = string.Empty;
@@ -138,6 +143,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public event Action? OpenCreateProfileRequested;
     public event Action? OpenLinkExistingProfileRequested;
     public event Action? OpenEditProfileRequested;
+    public event Action? OpenManageProfilesRequested;
+    public event Action? OpenImportFromGeneralRequested;
     public event Action? OpenOnlineSuggestionsRequested;
     public event Action? OpenImportCodeRequested;
     public event Action<string, PresetShareEncodeResult>? ShareCodeCopied;
@@ -161,7 +168,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         IApplicationDetectionService? applicationDetection = null,
         IIconService? iconService = null,
         IProfileManagerService? profileManager = null,
-        IPresetShareService? presetShareService = null)
+        IPresetShareService? presetShareService = null,
+        IThemeService? themeService = null)
     {
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _spamEngine = spamEngine ?? throw new ArgumentNullException(nameof(spamEngine));
@@ -177,6 +185,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _iconService = iconService ?? new IconService();
         _profileManager = profileManager ?? new ProfileManagerService();
         _presetShareService = presetShareService ?? new PresetShareService();
+        _themeService = themeService ?? new ThemeService();
 
         _targetKey = KeyBindingFactory.DefaultTargetKey;
         _triggerHotkey = KeyBindingFactory.DefaultTriggerHotkey;
@@ -189,6 +198,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         SavedMacros = new ObservableCollection<MacroDefinition>();
         RunningApps = new ObservableCollection<DetectedAppInfo>();
         AvailableProfiles = new ObservableCollection<ProfileDisplayItem>();
+        AvailableThemes = new ObservableCollection<ThemeDefinition>();
 
         _saveDebounceTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
         {
@@ -217,6 +227,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         ForkActiveProfileCommand = new RelayCommand(ForkActiveProfile);
         SaveSessionProfilePermanentlyCommand = new RelayCommand(SaveActiveSessionProfilePermanently);
         DeleteSelectedProfileCommand = new RelayCommand(DeleteActiveProfile);
+        OpenManageProfilesCommand = new RelayCommand(() => OpenManageProfilesRequested?.Invoke());
+        OpenImportFromGeneralCommand = new RelayCommand(() => OpenImportFromGeneralRequested?.Invoke());
 
         ToggleStartStopCommand = new RelayCommand(ToggleStartStop);
         EmergencyStopCommand = new RelayCommand(ExecuteEmergencyStop);
@@ -328,6 +340,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public RelayCommand ForkActiveProfileCommand { get; }
     public RelayCommand SaveSessionProfilePermanentlyCommand { get; }
     public RelayCommand DeleteSelectedProfileCommand { get; }
+    public RelayCommand OpenManageProfilesCommand { get; }
+    public RelayCommand OpenImportFromGeneralCommand { get; }
 
     public RelayCommand SelectSpammerModeCommand { get; }
     public RelayCommand SelectMouseModeCommand { get; }
@@ -367,8 +381,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public RelayCommand<MacroDefinition> DeleteMacroCommand { get; }
 
     public bool IsAdministrator { get; }
+    public bool IsStandardMode => !IsAdministrator;
     public string PrivilegeLabel { get; }
     public string SettingsFilePath => _settingsStore.SettingsFilePath;
+
+    public void PrepareForRelaunch()
+    {
+        EmergencyStopCommand.Execute(null);
+        SaveSettingsNow();
+    }
 
     public AppSection ActiveSection
     {
@@ -1037,6 +1058,154 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    public IThemeService ThemeServiceInstance => _themeService;
+
+    public ObservableCollection<ThemeDefinition> AvailableThemes { get; }
+
+    public string ActiveThemeId => _activeThemeId;
+
+    public ThemeDefinition? SelectedTheme
+    {
+        get => _selectedTheme;
+        set
+        {
+            if (value is null || _isUpdatingThemeSelection)
+            {
+                return;
+            }
+
+            if (string.Equals(_selectedTheme?.Id, value.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            _selectedTheme = value;
+            _activeThemeId = value.Id;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ActiveThemeId));
+            OnPropertyChanged(nameof(CanEditOrDeleteSelectedTheme));
+            _themeService.ApplyThemeToApplication(value);
+            SaveSettingsNow();
+        }
+    }
+
+    public bool CanEditOrDeleteSelectedTheme => _selectedTheme is not null && !_selectedTheme.IsBuiltIn;
+
+    public void SaveCustomTheme(ThemeDefinition theme, bool activate = true)
+    {
+        ArgumentNullException.ThrowIfNull(theme);
+        if (string.IsNullOrWhiteSpace(theme.Name))
+        {
+            return;
+        }
+
+        var sanitized = theme.Clone();
+        sanitized.IsBuiltIn = false;
+        sanitized.Name = sanitized.Name.Trim();
+        if (sanitized.Name.Length > 60)
+        {
+            sanitized.Name = sanitized.Name[..60].Trim();
+        }
+
+        if (string.IsNullOrWhiteSpace(sanitized.Id) || ThemeService.IsBuiltInThemeId(sanitized.Id))
+        {
+            sanitized.Id = $"custom-{Guid.NewGuid():N}";
+        }
+
+        sanitized.Palette = (sanitized.Palette ?? new ThemePalette()).Sanitized(ThemeService.GetDefaultPalette());
+        sanitized.UpdatedUtc = DateTime.UtcNow;
+
+        var existingIdx = _customThemes.FindIndex(t => string.Equals(t.Id, sanitized.Id, StringComparison.OrdinalIgnoreCase));
+        if (existingIdx >= 0)
+        {
+            sanitized.CreatedUtc = _customThemes[existingIdx].CreatedUtc;
+            _customThemes[existingIdx] = sanitized;
+        }
+        else
+        {
+            sanitized.CreatedUtc = DateTime.UtcNow;
+            _customThemes.Add(sanitized);
+        }
+
+        if (activate)
+        {
+            _activeThemeId = sanitized.Id;
+        }
+
+        RebuildAvailableThemes(_activeThemeId);
+        var resolved = _themeService.ResolveTheme(_activeThemeId, _customThemes);
+        _themeService.ApplyThemeToApplication(resolved);
+        SaveSettingsNow();
+    }
+
+    public bool DeleteSelectedCustomTheme()
+    {
+        if (_selectedTheme is null || _selectedTheme.IsBuiltIn)
+        {
+            return false;
+        }
+
+        var targetId = _selectedTheme.Id;
+        var removed = _customThemes.RemoveAll(t => string.Equals(t.Id, targetId, StringComparison.OrdinalIgnoreCase));
+        if (removed == 0)
+        {
+            return false;
+        }
+
+        _activeThemeId = ThemeService.DefaultThemeId;
+        RebuildAvailableThemes(_activeThemeId);
+        var resolved = _themeService.ResolveTheme(_activeThemeId, _customThemes);
+        _themeService.ApplyThemeToApplication(resolved);
+        SaveSettingsNow();
+        return true;
+    }
+
+    public void PreviewTheme(ThemeDefinition theme)
+    {
+        ArgumentNullException.ThrowIfNull(theme);
+        _themeService.ApplyThemeToApplication(theme);
+    }
+
+    public void RestoreActiveTheme()
+    {
+        var resolved = _themeService.ResolveTheme(_activeThemeId, _customThemes);
+        _themeService.ApplyThemeToApplication(resolved);
+    }
+
+    private void RebuildAvailableThemes(string desiredActiveId)
+    {
+        _isUpdatingThemeSelection = true;
+        try
+        {
+            AvailableThemes.Clear();
+            foreach (var builtIn in _themeService.GetBuiltInThemes())
+            {
+                AvailableThemes.Add(builtIn);
+            }
+
+            foreach (var custom in _customThemes)
+            {
+                AvailableThemes.Add(custom.Clone());
+            }
+
+            var match = AvailableThemes.FirstOrDefault(
+                            t => string.Equals(t.Id, desiredActiveId, StringComparison.OrdinalIgnoreCase))
+                        ?? AvailableThemes.FirstOrDefault(
+                            t => string.Equals(t.Id, ThemeService.DefaultThemeId, StringComparison.OrdinalIgnoreCase))
+                        ?? AvailableThemes.FirstOrDefault();
+
+            _selectedTheme = match;
+            _activeThemeId = match?.Id ?? ThemeService.DefaultThemeId;
+            OnPropertyChanged(nameof(SelectedTheme));
+            OnPropertyChanged(nameof(ActiveThemeId));
+            OnPropertyChanged(nameof(CanEditOrDeleteSelectedTheme));
+        }
+        finally
+        {
+            _isUpdatingThemeSelection = false;
+        }
+    }
+
     #endregion
 
     #region Favourites & Macros
@@ -1632,6 +1801,14 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             SoundOnToggle = settings.SoundOnToggle;
             MinimizeToTray = settings.MinimizeToTray;
 
+            _customThemes.Clear();
+            if (settings.CustomThemes is not null)
+            {
+                _customThemes.AddRange(settings.CustomThemes.Select(t => t.Clone()));
+            }
+            RebuildAvailableThemes(settings.ActiveThemeId);
+            _themeService.ApplyThemeToApplication(_themeService.ResolveTheme(_activeThemeId, _customThemes));
+
             _generalConfig = settings.ExtractGeneralConfiguration();
             _profileManager.LoadFromSettings(settings);
 
@@ -2085,16 +2262,132 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         SaveSettingsNow();
     }
 
+    public int GeneralFavouritesCount => _activeSection == AppSection.General
+        ? Favourites.Count
+        : _generalConfig.Favourites.Count;
+
+    public bool HasGeneralFavourites => GeneralFavouritesCount > 0;
+
+    public bool CanImportFromGeneralIntoEmptyState =>
+        IsFocusedAppsSection && HasSelectedProfile && HasGeneralFavourites;
+
+    public IReadOnlyList<FavouriteItem> GetGeneralFavouritesSnapshot()
+    {
+        if (_activeSection == AppSection.General)
+        {
+            FlushActiveConfigFromUi();
+        }
+
+        var globalTrigger = _triggerHotkey.DisplayName;
+        var results = new List<FavouriteItem>(_generalConfig.Favourites.Count);
+        foreach (var fav in _generalConfig.Favourites)
+        {
+            var cloned = PresetConfiguration.CloneFavourite(fav, regenerateIds: false);
+            cloned.RefreshTriggerDisplay(globalTrigger);
+            results.Add(cloned);
+        }
+
+        return results;
+    }
+
+    public int TransferPresetsFromGeneral(IReadOnlyCollection<string> favouriteIds, bool moveFromGeneral)
+    {
+        if (_activeSection != AppSection.FocusedApps || _activeProfile is null || favouriteIds is null || favouriteIds.Count == 0)
+        {
+            return 0;
+        }
+
+        FlushActiveConfigFromUi();
+
+        var idSet = favouriteIds.ToHashSet(StringComparer.Ordinal);
+        var toTransfer = _generalConfig.Favourites
+            .Where(f => idSet.Contains(f.Id))
+            .ToList();
+
+        if (toTransfer.Count == 0)
+        {
+            return 0;
+        }
+
+        var macroIdMap = new Dictionary<string, string>(StringComparer.Ordinal);
+        var globalTrigger = _triggerHotkey.DisplayName;
+
+        foreach (var fav in toTransfer)
+        {
+            if (fav.Kind == FavouriteKind.Macro &&
+                !string.IsNullOrWhiteSpace(fav.MacroId) &&
+                !macroIdMap.ContainsKey(fav.MacroId))
+            {
+                var sourceMacro = _generalConfig.Macro.Macros.FirstOrDefault(m => m.Id == fav.MacroId);
+                if (sourceMacro is not null)
+                {
+                    var newMacroId = Guid.NewGuid().ToString("N");
+                    macroIdMap[sourceMacro.Id] = newMacroId;
+                    SavedMacros.Add(MacroPresetConfig.CloneMacro(sourceMacro, macroIdMap));
+                }
+            }
+
+            var clonedFav = PresetConfiguration.CloneFavourite(fav, regenerateIds: true, macroIdMap);
+            clonedFav.RefreshTriggerDisplay(globalTrigger);
+            Favourites.Add(clonedFav);
+        }
+
+        if (moveFromGeneral)
+        {
+            _generalConfig.Favourites.RemoveAll(f => idSet.Contains(f.Id));
+            var stillReferencedMacroIds = _generalConfig.Favourites
+                .Where(f => f.Kind == FavouriteKind.Macro && !string.IsNullOrWhiteSpace(f.MacroId))
+                .Select(f => f.MacroId!)
+                .ToHashSet(StringComparer.Ordinal);
+
+            _generalConfig.Macro.Macros.RemoveAll(m =>
+                macroIdMap.ContainsKey(m.Id) && !stillReferencedMacroIds.Contains(m.Id));
+
+            if (!string.IsNullOrWhiteSpace(_generalConfig.Macro.LastSelectedMacroId) &&
+                _generalConfig.Macro.Macros.All(m => m.Id != _generalConfig.Macro.LastSelectedMacroId))
+            {
+                _generalConfig.Macro.LastSelectedMacroId = _generalConfig.Macro.Macros.FirstOrDefault()?.Id;
+            }
+        }
+
+        RefreshFilteredFavourites();
+        NotifyFavouritesProperties();
+        NotifyMacroCollectionProperties();
+        SyncCustomHotkeysToHook();
+        FlushActiveConfigFromUi();
+        RefreshAvailableProfiles(autoSelectUnique: false);
+        RefreshShareCodePreview();
+        SaveSettingsNow();
+        return toTransfer.Count;
+    }
+
     public void CompleteCreateProfile(
         string name,
         ProfileIconInfo icon,
         string? windowTitleContains,
         bool usePlatformOverlay,
-        string? notes)
+        string? notes,
+        bool copyFromGeneral = false)
     {
         var platform = _detectedApp is not null
             ? _profileManager.GetOrRegisterPlatform(_detectedApp, _detectedAppIconFileName)
             : null;
+
+        PresetConfiguration initialConfig;
+        if (copyFromGeneral)
+        {
+            if (_activeSection == AppSection.General)
+            {
+                FlushActiveConfigFromUi();
+            }
+
+            initialConfig = _generalConfig.Clone(regenerateIds: true);
+            initialConfig.Focus.TargetWindowProcessName = null;
+        }
+        else
+        {
+            initialConfig = PresetConfiguration.CreateDefault();
+        }
 
         var created = _profileManager.CreateProfile(
             name,
@@ -2102,7 +2395,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             icon,
             windowTitleContains,
             usePlatformOverlay,
-            PresetConfiguration.CreateDefault(),
+            initialConfig,
             isSessionOnly: false,
             notes: notes);
 
@@ -2288,6 +2581,116 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         SwitchToProfileAfterMutation(_activeProfile.Id);
     }
 
+    public int SavedFocusedProfilesCount => _profileManager.Profiles.Count;
+
+    public string SavedFocusedProfilesSummary => SavedFocusedProfilesCount switch
+    {
+        0 => "No saved focused app profiles yet",
+        1 => "1 saved focused app profile",
+        var count => $"{count} saved focused app profiles"
+    };
+
+    public IReadOnlyList<SavedProfileOverviewItem> GetAllSavedProfilesOverview()
+    {
+        var results = new List<SavedProfileOverviewItem>();
+        foreach (var profile in _profileManager.Profiles.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            var assocs = _profileManager.Associations
+                .Where(a => a.ProfileId == profile.Id)
+                .ToList();
+
+            var platformLabels = new List<string>();
+            var firstPlatformIcon = (string?)null;
+            foreach (var assoc in assocs)
+            {
+                var platform = _profileManager.Platforms.FirstOrDefault(p => p.Id == assoc.PlatformId);
+                if (platform is null)
+                {
+                    continue;
+                }
+
+                firstPlatformIcon ??= platform.CachedIconFileName;
+                var label = string.IsNullOrWhiteSpace(assoc.WindowTitleContains)
+                    ? platform.DisplayName
+                    : $"{platform.DisplayName} (\"{assoc.WindowTitleContains}\")";
+                platformLabels.Add(label);
+            }
+
+            var linkedCount = _profileManager.GetLinkedPlatformCount(profile.Id);
+            var keyName = profile.Configuration.Keyboard.TargetKey?.DisplayName ?? "?";
+            var favCount = profile.Configuration.Favourites.Count;
+            var macroCount = profile.Configuration.Macro.Macros.Count;
+
+            results.Add(new SavedProfileOverviewItem
+            {
+                ProfileId = profile.Id,
+                Name = profile.Name,
+                Icon = _iconService.LoadDisplayIcon(profile.Icon.CachedIconFileName, firstPlatformIcon, usePlatformOverlay: false),
+                LinkedPlatformsSummary = platformLabels.Count > 0
+                    ? $"Linked to: {string.Join(", ", platformLabels)}"
+                    : "Not linked to any app/platform yet",
+                ConfigSummary = $"Key {keyName} • {favCount} favourite{(favCount == 1 ? string.Empty : "s")} • {macroCount} macro{(macroCount == 1 ? string.Empty : "s")}",
+                IsSessionOnly = profile.IsSessionOnly,
+                IsSharedAcrossPlatforms = linkedCount > 1,
+                IsActive = _activeProfile?.Id == profile.Id
+            });
+        }
+
+        return results;
+    }
+
+    public bool DeleteProfileById(string profileId)
+    {
+        if (string.IsNullOrWhiteSpace(profileId))
+        {
+            return false;
+        }
+
+        var exists = _profileManager.Profiles.Any(p => string.Equals(p.Id, profileId, StringComparison.Ordinal));
+        if (!exists)
+        {
+            return false;
+        }
+
+        var wasActive = _activeProfile is not null &&
+                        string.Equals(_activeProfile.Id, profileId, StringComparison.Ordinal);
+
+        if (wasActive)
+        {
+            StopAllActiveOperations();
+        }
+
+        _profileManager.DeleteProfile(profileId);
+
+        if (wasActive)
+        {
+            _activeProfile = null;
+            _activeAssociation = null;
+        }
+
+        RefreshAvailableProfiles(autoSelectUnique: false);
+        RefreshShareCodePreview();
+        NotifyProfileContextProperties();
+        SaveSettingsNow();
+        return true;
+    }
+
+    public void SelectProfileById(string profileId)
+    {
+        if (string.IsNullOrWhiteSpace(profileId))
+        {
+            return;
+        }
+
+        if (_profileManager.Profiles.All(p => !string.Equals(p.Id, profileId, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        SwitchSection(AppSection.FocusedApps);
+        SwitchToProfileAfterMutation(profileId);
+    }
+
     private void DeleteActiveProfile()
     {
         if (_activeProfile is null)
@@ -2408,7 +2811,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                !string.IsNullOrWhiteSpace(app.ExecutableName) &&
                string.Equals(p.ExecutableName, app.ExecutableName, StringComparison.OrdinalIgnoreCase))
            ?? _profileManager.Platforms.FirstOrDefault(p =>
-               string.Equals(p.ProcessName, app.ProcessName, StringComparison.OrdinalIgnoreCase));
+               string.Equals(p.ProcessName, app.ProcessName, StringComparison.OrdinalIgnoreCase))
+           ?? _profileManager.Platforms.FirstOrDefault(p =>
+               ApplicationMetadataResolver.AreSamePlatformFamily(p.ProcessName, app.ProcessName));
 
     private void NotifyProfileContextProperties()
     {
@@ -2421,6 +2826,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(CanShareActiveProfile));
         OnPropertyChanged(nameof(ActiveProfileNotes));
         OnPropertyChanged(nameof(HasActiveProfileNotes));
+        OnPropertyChanged(nameof(SavedFocusedProfilesCount));
+        OnPropertyChanged(nameof(SavedFocusedProfilesSummary));
     }
 
     private void BeginMousePositionPick()
@@ -3840,7 +4247,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             TriggerHotkey = _triggerHotkey,
             EmergencyStopHotkey = _emergencyStopHotkey,
             SoundOnToggle = _soundOnToggle,
-            MinimizeToTray = _minimizeToTray
+            MinimizeToTray = _minimizeToTray,
+            ActiveThemeId = _activeThemeId,
+            CustomThemes = _customThemes.Select(t => t.Clone()).ToList()
         };
 
         settings.ApplyGeneralConfiguration(_generalConfig);
@@ -3958,6 +4367,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(IsFavouritesEmpty));
         OnPropertyChanged(nameof(IsFilteredFavouritesEmpty));
         OnPropertyChanged(nameof(FavouritesCountLabel));
+        OnPropertyChanged(nameof(GeneralFavouritesCount));
+        OnPropertyChanged(nameof(HasGeneralFavourites));
+        OnPropertyChanged(nameof(CanImportFromGeneralIntoEmptyState));
     }
 
     private void NotifyMultiSelectProperties()

@@ -11,14 +11,13 @@
         MinHeight="640"
         ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
-        Background="{StaticResource AppBgBrush}">
+        Background="{DynamicResource AppBgBrush}">
 
     <Grid Margin="14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- TOP SECTION BAR: General | Focused Apps -->
@@ -29,8 +28,8 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
-            <Border Background="#161B26"
-                    BorderBrush="{StaticResource CardBorderBrush}"
+            <Border Background="{DynamicResource SubtleBgBrush}"
+                    BorderBrush="{DynamicResource CardBorderBrush}"
                     BorderThickness="1"
                     CornerRadius="8"
                     Padding="4">
@@ -44,7 +43,7 @@
                         <Button.Style>
                             <Style TargetType="Button">
                                 <Setter Property="Background" Value="Transparent"/>
-                                <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
                                 <Setter Property="Template">
                                     <Setter.Value>
                                         <ControlTemplate TargetType="Button">
@@ -56,8 +55,8 @@
                                 </Setter>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsGeneralSection}" Value="True">
-                                        <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
-                                        <Setter Property="Foreground" Value="White"/>
+                                        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource OnAccentTextBrush}"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -72,7 +71,7 @@
                         <Button.Style>
                             <Style TargetType="Button">
                                 <Setter Property="Background" Value="Transparent"/>
-                                <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
                                 <Setter Property="Template">
                                     <Setter.Value>
                                         <ControlTemplate TargetType="Button">
@@ -84,8 +83,8 @@
                                 </Setter>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsFocusedAppsSection}" Value="True">
-                                        <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
-                                        <Setter Property="Foreground" Value="White"/>
+                                        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource OnAccentTextBrush}"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -97,8 +96,8 @@
             <!-- Compact Live External App Pill even while in General -->
             <Border Grid.Column="1"
                     Visibility="{Binding HasDetectedApp, Converter={StaticResource BoolToVis}}"
-                    Background="#161B26"
-                    BorderBrush="#273044"
+                    Background="{DynamicResource SubtleBgBrush}"
+                    BorderBrush="{DynamicResource CardBorderBrush}"
                     BorderThickness="1"
                     CornerRadius="8"
                     Padding="10,4"
@@ -112,7 +111,7 @@
                            Margin="0,0,8,0"
                            RenderOptions.BitmapScalingMode="HighQuality"/>
                     <TextBlock FontSize="11" VerticalAlignment="Center">
-                        <Run Text="Detected: " Foreground="{StaticResource SecondaryTextBrush}"/>
+                        <Run Text="Detected: " Foreground="{DynamicResource SecondaryTextBrush}"/>
                         <Run Text="{Binding DetectedAppName, Mode=OneWay}" FontWeight="SemiBold"/>
                     </TextBlock>
                 </StackPanel>
@@ -129,7 +128,7 @@
                         ToolTip="Open Settings (Global Hotkeys &amp; Application Preferences)">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Path Data="M19.14,12.94C19.18,12.64 19.2,12.33 19.2,12C19.2,11.68 19.18,11.36 19.13,11.06L21.16,9.48C21.34,9.34 21.39,9.07 21.28,8.87L19.36,5.55C19.24,5.33 18.99,5.26 18.77,5.33L16.38,6.29C15.88,5.91 15.35,5.59 14.76,5.35L14.4,2.81C14.36,2.57 14.16,2.4 13.92,2.4H10.08C9.84,2.4 9.65,2.57 9.61,2.81L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33C5.02,5.25 4.77,5.33 4.65,5.55L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48L4.89,11.06C4.84,11.36 4.8,11.69 4.8,12C4.8,12.31 4.82,12.64 4.87,12.94L2.84,14.52C2.66,14.66 2.61,14.93 2.72,15.13L4.64,18.45C4.76,18.67 5.01,18.74 5.23,18.67L7.62,17.71C8.12,18.09 8.65,18.41 9.24,18.65L9.6,21.19C9.65,21.43 9.84,21.6 10.08,21.6H13.92C14.16,21.6 14.36,21.43 14.39,21.19L14.75,18.65C15.34,18.41 15.88,18.09 16.37,17.71L18.76,18.67C18.98,18.75 19.23,18.67 19.35,18.45L21.27,15.13C21.39,14.91 21.34,14.66 21.15,14.52L19.14,12.94M12,15.6C10.02,15.6 8.4,13.98 8.4,12C8.4,10.02 10.02,8.4 12,8.4C13.98,8.4 15.6,10.02 15.6,12C15.6,13.98 13.98,15.6 12,15.6Z"
-                              Fill="{StaticResource PrimaryTextBrush}"
+                              Fill="{DynamicResource PrimaryTextBrush}"
                               Width="14"
                               Height="14"
                               Stretch="Uniform"
@@ -154,23 +153,23 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <Border Width="40" Height="40" CornerRadius="8" Background="#121620" BorderBrush="#2E374C" BorderThickness="1">
+                    <Border Width="40" Height="40" CornerRadius="8" Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource StrongBorderBrush}" BorderThickness="1">
                         <Image Source="{Binding DetectedAppIcon}" Width="30" Height="30" RenderOptions.BitmapScalingMode="HighQuality"/>
                     </Border>
 
                     <StackPanel Grid.Column="2" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="DETECTED PLATFORM" FontSize="10" FontWeight="Bold" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                            <TextBlock Text="DETECTED PLATFORM" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
                             <Border Visibility="{Binding IsDetectedAppMultiGame, Converter={StaticResource BoolToVis}}"
-                                    Background="#1E3A8A"
+                                    Background="{DynamicResource KindKeyBgBrush}"
                                     CornerRadius="4"
                                     Padding="6,1"
                                     Margin="8,0,0,0">
-                                <TextBlock Text="MULTI-GAME HOST" FontSize="9" FontWeight="Bold" Foreground="#DBEAFE"/>
+                                <TextBlock Text="MULTI-GAME HOST" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource OnAccentTextBrush}"/>
                             </Border>
                         </StackPanel>
                         <TextBlock Text="{Binding DetectedAppName}" FontSize="14" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Text="{Binding DetectedAppSubtitle}" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding DetectedAppSubtitle}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
@@ -222,34 +221,34 @@
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="{Binding DisplayName}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                             <Border Visibility="{Binding HasPlatformBadge, Converter={StaticResource BoolToVis}}"
-                                                    Background="#1E293B"
+                                                    Background="{DynamicResource ElevatedBgBrush}"
                                                     CornerRadius="4"
                                                     Padding="5,1"
                                                     Margin="6,0,0,0">
-                                                <TextBlock Text="{Binding PlatformBadge}" FontSize="9" Foreground="#93C5FD"/>
+                                                <TextBlock Text="{Binding PlatformBadge}" FontSize="9" Foreground="{DynamicResource LinkTextBrush}"/>
                                             </Border>
                                             <Border Visibility="{Binding IsSessionOnly, Converter={StaticResource BoolToVis}}"
-                                                    Background="#78350F"
+                                                    Background="{DynamicResource WaitingBgBrush}"
                                                     CornerRadius="4"
                                                     Padding="5,1"
                                                     Margin="6,0,0,0">
-                                                <TextBlock Text="SESSION ONLY" FontSize="9" FontWeight="Bold" Foreground="#FEF3C7"/>
+                                                <TextBlock Text="SESSION ONLY" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource WaitingTextBrush}"/>
                                             </Border>
                                             <Border Visibility="{Binding IsSharedAcrossPlatforms, Converter={StaticResource BoolToVis}}"
-                                                    Background="#115E59"
+                                                    Background="{DynamicResource KindKeyboardBgBrush}"
                                                     CornerRadius="4"
                                                     Padding="5,1"
                                                     Margin="6,0,0,0">
-                                                <TextBlock Text="SHARED" FontSize="9" FontWeight="Bold" Foreground="#CCFBF1"/>
+                                                <TextBlock Text="SHARED" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource OnAccentTextBrush}"/>
                                             </Border>
                                         </StackPanel>
-                                        <TextBlock Text="{Binding Subtitle}" FontSize="10" Foreground="{StaticResource SecondaryTextBrush}"/>
+                                        <TextBlock Text="{Binding Subtitle}" FontSize="10" Foreground="{DynamicResource SecondaryTextBrush}"/>
                                     </StackPanel>
 
                                     <TextBlock Grid.Column="3"
                                                Text="{Binding TitleRuleSummary}"
                                                FontSize="10"
-                                               Foreground="#93C5FD"
+                                               Foreground="{DynamicResource LinkTextBrush}"
                                                VerticalAlignment="Center"
                                                Margin="8,0,0,0"/>
                                 </Grid>
@@ -311,21 +310,36 @@
                                 IsEnabled="{Binding HasSelectedProfile}"
                                 Style="{StaticResource SecondaryButtonStyle}"
                                 Padding="9,5"
-                                FontSize="11"/>
+                                FontSize="11"
+                                Margin="0,0,5,0"/>
+                        <Button Content="From General"
+                                Command="{Binding OpenImportFromGeneralCommand}"
+                                IsEnabled="{Binding HasSelectedProfile}"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Padding="9,5"
+                                FontSize="11"
+                                Margin="0,0,5,0"
+                                ToolTip="Copy or move saved presets &amp; linked macros from General into this profile"/>
+                        <Button Content="Manage"
+                                Command="{Binding OpenManageProfilesCommand}"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Padding="9,5"
+                                FontSize="11"
+                                ToolTip="View all saved Focused App profiles and remove any of them"/>
                     </StackPanel>
                 </Grid>
 
                 <!-- Row C: Match / Ambiguity Info Banner -->
                 <Border Visibility="{Binding HasProfileMatchBanner, Converter={StaticResource BoolToVis}}"
-                        Background="#141B29"
-                        BorderBrush="#2C3A55"
+                        Background="{DynamicResource SubtleBgBrush}"
+                        BorderBrush="{DynamicResource CardBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="6"
                         Padding="8,5"
                         Margin="0,0,0,8">
                     <TextBlock Text="{Binding ProfileMatchBannerText}"
                                FontSize="11"
-                               Foreground="#CBD5E1"
+                               Foreground="{DynamicResource PrimaryTextBrush}"
                                TextWrapping="Wrap"/>
                 </Border>
 
@@ -344,7 +358,7 @@
                     <TextBlock Text="SHARE CODE"
                                FontSize="10"
                                FontWeight="Bold"
-                               Foreground="{StaticResource SecondaryTextBrush}"
+                               Foreground="{DynamicResource SecondaryTextBrush}"
                                VerticalAlignment="Center"/>
 
                     <TextBox Grid.Column="2"
@@ -369,7 +383,7 @@
                     <TextBlock Grid.Column="6"
                                Text="{Binding ActiveShareCodeStatus}"
                                FontSize="11"
-                               Foreground="#93C5FD"
+                               Foreground="{DynamicResource LinkTextBrush}"
                                VerticalAlignment="Center"
                                TextTrimming="CharacterEllipsis"/>
                 </Grid>
@@ -405,16 +419,16 @@
                             <Border CornerRadius="12" Padding="10,4" Margin="0,0,10,0">
                                 <Border.Style>
                                     <Style TargetType="Border">
-                                        <Setter Property="Background" Value="#252D3D"/>
+                                        <Setter Property="Background" Value="{DynamicResource StoppedBgBrush}"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding StatusKind}" Value="{x:Static vm:RuntimeStatusKind.Running}">
-                                                <Setter Property="Background" Value="#143D28"/>
+                                                <Setter Property="Background" Value="{DynamicResource RunningBgBrush}"/>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding StatusKind}" Value="{x:Static vm:RuntimeStatusKind.WaitingForWindow}">
-                                                <Setter Property="Background" Value="#3D2C10"/>
+                                                <Setter Property="Background" Value="{DynamicResource WaitingBgBrush}"/>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding StatusKind}" Value="{x:Static vm:RuntimeStatusKind.Recording}">
-                                                <Setter Property="Background" Value="#4C151F"/>
+                                                <Setter Property="Background" Value="{DynamicResource DangerBgBrush}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -423,16 +437,16 @@
                                     <Ellipse Width="8" Height="8" Margin="0,0,7,0" VerticalAlignment="Center">
                                         <Ellipse.Style>
                                             <Style TargetType="Ellipse">
-                                                <Setter Property="Fill" Value="{StaticResource StoppedBrush}"/>
+                                                <Setter Property="Fill" Value="{DynamicResource StoppedBrush}"/>
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding StatusKind}" Value="{x:Static vm:RuntimeStatusKind.Running}">
-                                                        <Setter Property="Fill" Value="{StaticResource RunningBrush}"/>
+                                                        <Setter Property="Fill" Value="{DynamicResource RunningBrush}"/>
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding StatusKind}" Value="{x:Static vm:RuntimeStatusKind.WaitingForWindow}">
-                                                        <Setter Property="Fill" Value="{StaticResource WaitingBrush}"/>
+                                                        <Setter Property="Fill" Value="{DynamicResource WaitingBrush}"/>
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding StatusKind}" Value="{x:Static vm:RuntimeStatusKind.Recording}">
-                                                        <Setter Property="Fill" Value="{StaticResource DangerBrush}"/>
+                                                        <Setter Property="Fill" Value="{DynamicResource DangerBrush}"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -443,12 +457,12 @@
                             </Border>
 
                             <TextBlock Text="{Binding ActivityCounterLabel}"
-                                       Foreground="{StaticResource SecondaryTextBrush}"
+                                       Foreground="{DynamicResource SecondaryTextBrush}"
                                        FontSize="12"
                                        VerticalAlignment="Center"/>
 
                             <Border Visibility="{Binding HasActiveProfileContext, Converter={StaticResource BoolToVis}}"
-                                    Background="#1E3A5F"
+                                    Background="{DynamicResource SelectedBgBrush}"
                                     CornerRadius="6"
                                     Padding="7,2"
                                     Margin="8,0,0,0"
@@ -456,12 +470,12 @@
                                 <TextBlock Text="{Binding ActiveProfileContextText}"
                                            FontSize="10"
                                            FontWeight="SemiBold"
-                                           Foreground="#DBEAFE"/>
+                                           Foreground="{DynamicResource PrimaryTextBrush}"/>
                             </Border>
                         </StackPanel>
 
                         <TextBlock Text="{Binding StatusSubtext}"
-                                   Foreground="{StaticResource SecondaryTextBrush}"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"
                                    FontSize="12"
                                    Margin="0,6,12,0"
                                    TextTrimming="CharacterEllipsis"/>
@@ -475,10 +489,10 @@
                             Height="38"
                             Cursor="Hand"
                             FontWeight="Bold"
-                            Foreground="White">
+                            Foreground="{DynamicResource OnAccentTextBrush}">
                         <Button.Style>
                             <Style TargetType="Button">
-                                <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+                                <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
                                 <Setter Property="Template">
                                     <Setter.Value>
                                         <ControlTemplate TargetType="Button">
@@ -495,10 +509,10 @@
                                 </Setter>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsRunning}" Value="True">
-                                        <Setter Property="Background" Value="{StaticResource DangerBrush}"/>
+                                        <Setter Property="Background" Value="{DynamicResource DangerBrush}"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding IsRecording}" Value="True">
-                                        <Setter Property="Background" Value="{StaticResource DangerBrush}"/>
+                                        <Setter Property="Background" Value="{DynamicResource DangerBrush}"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -509,21 +523,21 @@
 
             <!-- Validation Banner -->
             <Border Visibility="{Binding HasValidationMessage, Converter={StaticResource BoolToVis}}"
-                    Background="#3B1A20"
-                    BorderBrush="#EF4444"
+                    Background="{DynamicResource DangerBgBrush}"
+                    BorderBrush="{DynamicResource DangerBrush}"
                     BorderThickness="1"
                     CornerRadius="8"
                     Padding="10,8"
                     Margin="0,0,0,10">
                 <TextBlock Text="{Binding ValidationMessage}"
-                           Foreground="#FCA5A5"
+                           Foreground="{DynamicResource DangerTextBrush}"
                            FontSize="12"
                            TextWrapping="Wrap"/>
             </Border>
 
             <!-- Mode Switcher Bar: Keyboard | Mouse | Macros -->
-            <Border Background="#161B26"
-                    BorderBrush="{StaticResource CardBorderBrush}"
+            <Border Background="{DynamicResource SubtleBgBrush}"
+                    BorderBrush="{DynamicResource CardBorderBrush}"
                     BorderThickness="1"
                     CornerRadius="8"
                     Padding="4"
@@ -545,7 +559,7 @@
                         <Button.Style>
                             <Style TargetType="Button">
                                 <Setter Property="Background" Value="Transparent"/>
-                                <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
                                 <Setter Property="Template">
                                     <Setter.Value>
                                         <ControlTemplate TargetType="Button">
@@ -557,8 +571,8 @@
                                 </Setter>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsSpammerMode}" Value="True">
-                                        <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
-                                        <Setter Property="Foreground" Value="White"/>
+                                        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource OnAccentTextBrush}"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -573,7 +587,7 @@
                         <Button.Style>
                             <Style TargetType="Button">
                                 <Setter Property="Background" Value="Transparent"/>
-                                <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
                                 <Setter Property="Template">
                                     <Setter.Value>
                                         <ControlTemplate TargetType="Button">
@@ -585,8 +599,8 @@
                                 </Setter>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsMouseMode}" Value="True">
-                                        <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
-                                        <Setter Property="Foreground" Value="White"/>
+                                        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource OnAccentTextBrush}"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -601,7 +615,7 @@
                         <Button.Style>
                             <Style TargetType="Button">
                                 <Setter Property="Background" Value="Transparent"/>
-                                <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
                                 <Setter Property="Template">
                                     <Setter.Value>
                                         <ControlTemplate TargetType="Button">
@@ -613,8 +627,8 @@
                                 </Setter>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsMacroMode}" Value="True">
-                                        <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
-                                        <Setter Property="Foreground" Value="White"/>
+                                        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource OnAccentTextBrush}"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -625,8 +639,8 @@
 
             <!-- SELECTED KEY / KEYBOARD / MOUSE PRESET DETAILS CARD (High Contrast) -->
             <Border Visibility="{Binding ShowKeyboardOrMousePresetDetails, Converter={StaticResource BoolToVis}}"
-                    Background="#141C2B"
-                    BorderBrush="#3B82F6"
+                    Background="{DynamicResource ElevatedBgBrush}"
+                    BorderBrush="{DynamicResource AccentBrush}"
                     BorderThickness="1"
                     CornerRadius="10"
                     Padding="12"
@@ -637,30 +651,30 @@
                             <Border CornerRadius="4" Padding="6,2" Margin="0,0,7,0" VerticalAlignment="Center">
                                 <Border.Style>
                                     <Style TargetType="Border">
-                                        <Setter Property="Background" Value="#1E3A8A"/>
+                                        <Setter Property="Background" Value="{DynamicResource KindKeyBgBrush}"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding Kind}" Value="{x:Static models:FavouriteKind.SpamPreset}">
-                                                <Setter Property="Background" Value="#0F766E"/>
+                                                <Setter Property="Background" Value="{DynamicResource KindKeyboardBgBrush}"/>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding Kind}" Value="{x:Static models:FavouriteKind.MousePreset}">
-                                                <Setter Property="Background" Value="#B45309"/>
+                                                <Setter Property="Background" Value="{DynamicResource KindMouseBgBrush}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </Border.Style>
-                                <TextBlock Text="{Binding KindBadge}" FontSize="9" FontWeight="Bold" Foreground="#FFFFFF"/>
+                                <TextBlock Text="{Binding KindBadge}" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource OnAccentTextBrush}"/>
                             </Border>
-                            <TextBlock Text="{Binding PresetName}" FontSize="13" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding PresetName}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
 
-                        <Border Background="#1E293B"
-                                BorderBrush="#475569"
+                        <Border Background="{DynamicResource ElevatedBgBrush}"
+                                BorderBrush="{DynamicResource StrongBorderBrush}"
                                 BorderThickness="1"
                                 CornerRadius="4"
                                 Padding="7,2"
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="Center">
-                            <TextBlock Text="{Binding ModeBadge}" FontSize="9" FontWeight="Bold" Foreground="#E2E8F0"/>
+                            <TextBlock Text="{Binding ModeBadge}" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}"/>
                         </Border>
                     </DockPanel>
 
@@ -674,12 +688,12 @@
                         <Border CornerRadius="7" Padding="14,7" VerticalAlignment="Center" BorderThickness="1.5">
                             <Border.Style>
                                 <Style TargetType="Border">
-                                    <Setter Property="Background" Value="#1D4ED8"/>
-                                    <Setter Property="BorderBrush" Value="#93C5FD"/>
+                                    <Setter Property="Background" Value="{DynamicResource KindKeyBgBrush}"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource LinkTextBrush}"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsMousePrimary}" Value="True">
-                                            <Setter Property="Background" Value="#B45309"/>
-                                            <Setter Property="BorderBrush" Value="#FCD34D"/>
+                                            <Setter Property="Background" Value="{DynamicResource KindMouseBgBrush}"/>
+                                            <Setter Property="BorderBrush" Value="{DynamicResource WaitingBrush}"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -687,17 +701,17 @@
                             <TextBlock Text="{Binding PrimaryButtonLabel}"
                                        FontSize="14"
                                        FontWeight="Bold"
-                                       Foreground="#FFFFFF"
+                                       Foreground="{DynamicResource OnAccentTextBrush}"
                                        HorizontalAlignment="Center"/>
                         </Border>
 
                         <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding HoldSummary}" FontSize="12" FontWeight="SemiBold" Foreground="#F8FAFC"/>
-                            <TextBlock Text="{Binding GapSummary}" FontSize="11" Foreground="#93C5FD" Margin="0,2,0,0"/>
+                            <TextBlock Text="{Binding HoldSummary}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                            <TextBlock Text="{Binding GapSummary}" FontSize="11" Foreground="{DynamicResource LinkTextBrush}" Margin="0,2,0,0"/>
                             <TextBlock Text="{Binding ExtraInfo}"
                                        Visibility="{Binding HasExtraInfo, Converter={StaticResource BoolToVis}}"
                                        FontSize="11"
-                                       Foreground="#CBD5E1"
+                                       Foreground="{DynamicResource PrimaryTextBrush}"
                                        Margin="0,2,0,0"/>
                         </StackPanel>
                     </Grid>
@@ -719,7 +733,7 @@
                             <!-- Left: Target Key to Spam / Hold -->
                             <StackPanel Grid.Column="0" Margin="0,0,12,0" VerticalAlignment="Center">
                                 <TextBlock Text="KEY TO SPAM / HOLD" FontSize="11" FontWeight="Bold"
-                                           Foreground="{StaticResource SecondaryTextBrush}"/>
+                                           Foreground="{DynamicResource SecondaryTextBrush}"/>
                                 <DockPanel Margin="0,7,0,0">
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <Border Style="{StaticResource KeycapBadgeStyle}" MinWidth="44" Padding="10,5">
@@ -729,7 +743,7 @@
                                                        HorizontalAlignment="Center"/>
                                         </Border>
                                         <TextBlock Text="{Binding TargetKeyScanCode}"
-                                                   Foreground="{StaticResource SecondaryTextBrush}"
+                                                   Foreground="{DynamicResource SecondaryTextBrush}"
                                                    FontSize="11"
                                                    VerticalAlignment="Center"
                                                    Margin="8,0,0,0"/>
@@ -753,12 +767,12 @@
                             </StackPanel>
 
                             <!-- Vertical Divider -->
-                            <Border Grid.Column="1" Background="#283042" Margin="0,2,0,2"/>
+                            <Border Grid.Column="1" Background="{DynamicResource DividerBrush}" Margin="0,2,0,2"/>
 
                             <!-- Right: Per-Preset Start / Stop Trigger -->
                             <StackPanel Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center">
                                 <TextBlock Text="PRESET START / STOP" FontSize="11" FontWeight="Bold"
-                                           Foreground="{StaticResource SecondaryTextBrush}"/>
+                                           Foreground="{DynamicResource SecondaryTextBrush}"/>
                                 <DockPanel Margin="0,7,0,0">
                                     <Border CornerRadius="6"
                                             BorderThickness="1,1,1,2"
@@ -767,12 +781,12 @@
                                             VerticalAlignment="Center">
                                         <Border.Style>
                                             <Style TargetType="Border">
-                                                <Setter Property="Background" Value="#232A3B"/>
-                                                <Setter Property="BorderBrush" Value="#3C4863"/>
+                                                <Setter Property="Background" Value="{DynamicResource KeycapBgBrush}"/>
+                                                <Setter Property="BorderBrush" Value="{DynamicResource StrongBorderBrush}"/>
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding HasCustomPresetTriggerHotkey}" Value="True">
-                                                        <Setter Property="Background" Value="#172554"/>
-                                                        <Setter Property="BorderBrush" Value="#3B82F6"/>
+                                                        <Setter Property="Background" Value="{DynamicResource AccentSubtleBgBrush}"/>
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -811,11 +825,11 @@
                             </StackPanel>
                         </Grid>
 
-                        <Separator Background="#283042" Margin="0,12,0,10"/>
+                        <Separator Margin="0,12,0,10"/>
 
                         <DockPanel>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="Action:" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}"
+                                <TextBlock Text="Action:" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"
                                            VerticalAlignment="Center" Margin="0,0,14,0"/>
                                 <RadioButton GroupName="KeyboardActionMode"
                                              Content="Repeat"
@@ -829,7 +843,7 @@
 
                             <TextBlock Text="{Binding PresetTriggerStatusHint}"
                                        FontSize="11"
-                                       Foreground="{StaticResource SecondaryTextBrush}"
+                                       Foreground="{DynamicResource SecondaryTextBrush}"
                                        HorizontalAlignment="Right"
                                        VerticalAlignment="Center"/>
                         </DockPanel>
@@ -851,21 +865,21 @@
                         <TextBlock Text="Hold mode active — key stays held down until stopped."
                                    Visibility="{Binding IsKeyboardHoldMode, Converter={StaticResource BoolToVis}}"
                                    FontSize="11"
-                                   Foreground="#93C5FD"
+                                   Foreground="{DynamicResource LinkTextBrush}"
                                    Margin="0,0,0,8"/>
                         <DockPanel Margin="0,0,0,8">
                             <TextBlock Text="INTERVAL" FontSize="11" FontWeight="Bold"
-                                       Foreground="{StaticResource SecondaryTextBrush}"/>
+                                       Foreground="{DynamicResource SecondaryTextBrush}"/>
                             <TextBlock Text="{Binding EffectiveIntervalSummary}"
                                        HorizontalAlignment="Right"
                                        FontSize="11"
                                        FontWeight="SemiBold">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
-                                        <Setter Property="Foreground" Value="#60A5FA"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource InfoBrush}"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsClampedToMinimum}" Value="True">
-                                                <Setter Property="Foreground" Value="{StaticResource WaitingBrush}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource WaitingBrush}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -883,28 +897,28 @@
                             </Grid.ColumnDefinitions>
 
                             <StackPanel Grid.Column="0">
-                                <TextBlock Text="Minutes" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                <TextBlock Text="Minutes" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4"/>
                                 <TextBox Text="{Binding MinutesText, UpdateSourceTrigger=PropertyChanged}"
                                          PreviewTextInput="NumericOnly_PreviewTextInput"
                                          MaxLength="4"/>
                             </StackPanel>
 
                             <StackPanel Grid.Column="2">
-                                <TextBlock Text="Seconds" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                <TextBlock Text="Seconds" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4"/>
                                 <TextBox Text="{Binding SecondsText, UpdateSourceTrigger=PropertyChanged}"
                                          PreviewTextInput="NumericOnly_PreviewTextInput"
                                          MaxLength="5"/>
                             </StackPanel>
 
                             <StackPanel Grid.Column="4">
-                                <TextBlock Text="Milliseconds (min 20)" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                <TextBlock Text="Milliseconds (min 20)" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4"/>
                                 <TextBox Text="{Binding MillisecondsText, UpdateSourceTrigger=PropertyChanged}"
                                          PreviewTextInput="NumericOnly_PreviewTextInput"
                                          MaxLength="7"/>
                             </StackPanel>
                         </Grid>
 
-                        <Separator Background="#283042" Margin="0,12,0,10"/>
+                        <Separator Margin="0,12,0,10"/>
 
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -927,9 +941,9 @@
                             <TextBlock Grid.Column="1"
                                        VerticalAlignment="Center"
                                        FontSize="12"
-                                       Foreground="{StaticResource SecondaryTextBrush}">
+                                       Foreground="{DynamicResource SecondaryTextBrush}">
                                 <Run Text="Range: "/>
-                                <Run Text="{Binding EffectiveRangeSummary, Mode=OneWay}" Foreground="{StaticResource PrimaryTextBrush}" FontWeight="SemiBold"/>
+                                <Run Text="{Binding EffectiveRangeSummary, Mode=OneWay}" Foreground="{DynamicResource PrimaryTextBrush}" FontWeight="SemiBold"/>
                             </TextBlock>
                         </Grid>
                     </StackPanel>
@@ -942,7 +956,7 @@
                 <Border Style="{StaticResource CardStyle}">
                     <StackPanel>
                         <TextBlock Text="MOUSE CLICK" FontSize="11" FontWeight="Bold"
-                                   Foreground="{StaticResource SecondaryTextBrush}"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"
                                    Margin="0,0,0,8"/>
 
                         <Grid Margin="0,0,0,10">
@@ -974,7 +988,7 @@
                             </StackPanel>
                         </Grid>
 
-                        <Separator Background="#283042" Margin="0,2,0,10"/>
+                        <Separator Margin="0,2,0,10"/>
 
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -986,14 +1000,14 @@
                                 <CheckBox IsChecked="{Binding MouseUseFixedPosition}"
                                           Content="Fixed position"
                                           VerticalAlignment="Center"/>
-                                <TextBlock Text="X" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}"
+                                <TextBlock Text="X" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}"
                                            VerticalAlignment="Center" Margin="12,0,4,0"/>
                                 <TextBox Text="{Binding MouseFixedXText, UpdateSourceTrigger=PropertyChanged}"
                                          IsEnabled="{Binding MouseUseFixedPosition}"
                                          PreviewTextInput="SignedNumericOnly_PreviewTextInput"
                                          Width="54"
                                          MaxLength="6"/>
-                                <TextBlock Text="Y" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}"
+                                <TextBlock Text="Y" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}"
                                            VerticalAlignment="Center" Margin="8,0,4,0"/>
                                 <TextBox Text="{Binding MouseFixedYText, UpdateSourceTrigger=PropertyChanged}"
                                          IsEnabled="{Binding MouseUseFixedPosition}"
@@ -1016,14 +1030,14 @@
                             </StackPanel>
                         </Grid>
 
-                        <Separator Background="#283042" Margin="0,12,0,10"/>
+                        <Separator Margin="0,12,0,10"/>
 
                         <DockPanel>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="PRESET START / STOP"
                                            FontSize="10"
                                            FontWeight="Bold"
-                                           Foreground="{StaticResource SecondaryTextBrush}"
+                                           Foreground="{DynamicResource SecondaryTextBrush}"
                                            VerticalAlignment="Center"
                                            Margin="0,0,10,0"/>
                                 <Border CornerRadius="5"
@@ -1033,12 +1047,12 @@
                                         VerticalAlignment="Center">
                                     <Border.Style>
                                         <Style TargetType="Border">
-                                            <Setter Property="Background" Value="#232A3B"/>
-                                            <Setter Property="BorderBrush" Value="#3C4863"/>
+                                            <Setter Property="Background" Value="{DynamicResource KeycapBgBrush}"/>
+                                            <Setter Property="BorderBrush" Value="{DynamicResource StrongBorderBrush}"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding HasCustomPresetTriggerHotkey}" Value="True">
-                                                    <Setter Property="Background" Value="#172554"/>
-                                                    <Setter Property="BorderBrush" Value="#3B82F6"/>
+                                                    <Setter Property="Background" Value="{DynamicResource AccentSubtleBgBrush}"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -1050,7 +1064,7 @@
                                 </Border>
                                 <TextBlock Text="{Binding PresetTriggerStatusHint}"
                                            FontSize="11"
-                                           Foreground="{StaticResource SecondaryTextBrush}"
+                                           Foreground="{DynamicResource SecondaryTextBrush}"
                                            VerticalAlignment="Center"
                                            Margin="8,0,0,0"/>
                             </StackPanel>
@@ -1098,21 +1112,21 @@
                         <TextBlock Text="Hold mode active — button stays held down until stopped."
                                    Visibility="{Binding IsMouseHoldClick, Converter={StaticResource BoolToVis}}"
                                    FontSize="11"
-                                   Foreground="#93C5FD"
+                                   Foreground="{DynamicResource LinkTextBrush}"
                                    Margin="0,0,0,8"/>
                         <DockPanel Margin="0,0,0,8">
                             <TextBlock Text="MOUSE INTERVAL" FontSize="11" FontWeight="Bold"
-                                       Foreground="{StaticResource SecondaryTextBrush}"/>
+                                       Foreground="{DynamicResource SecondaryTextBrush}"/>
                             <TextBlock Text="{Binding MouseEffectiveIntervalSummary}"
                                        HorizontalAlignment="Right"
                                        FontSize="11"
                                        FontWeight="SemiBold">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
-                                        <Setter Property="Foreground" Value="#60A5FA"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource InfoBrush}"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsMouseClampedToMinimum}" Value="True">
-                                                <Setter Property="Foreground" Value="{StaticResource WaitingBrush}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource WaitingBrush}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -1130,28 +1144,28 @@
                             </Grid.ColumnDefinitions>
 
                             <StackPanel Grid.Column="0">
-                                <TextBlock Text="Minutes" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                <TextBlock Text="Minutes" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4"/>
                                 <TextBox Text="{Binding MouseMinutesText, UpdateSourceTrigger=PropertyChanged}"
                                          PreviewTextInput="NumericOnly_PreviewTextInput"
                                          MaxLength="4"/>
                             </StackPanel>
 
                             <StackPanel Grid.Column="2">
-                                <TextBlock Text="Seconds" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                <TextBlock Text="Seconds" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4"/>
                                 <TextBox Text="{Binding MouseSecondsText, UpdateSourceTrigger=PropertyChanged}"
                                          PreviewTextInput="NumericOnly_PreviewTextInput"
                                          MaxLength="5"/>
                             </StackPanel>
 
                             <StackPanel Grid.Column="4">
-                                <TextBlock Text="Milliseconds (min 20)" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                <TextBlock Text="Milliseconds (min 20)" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4"/>
                                 <TextBox Text="{Binding MouseMillisecondsText, UpdateSourceTrigger=PropertyChanged}"
                                          PreviewTextInput="NumericOnly_PreviewTextInput"
                                          MaxLength="7"/>
                             </StackPanel>
                         </Grid>
 
-                        <Separator Background="#283042" Margin="0,12,0,10"/>
+                        <Separator Margin="0,12,0,10"/>
 
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -1174,9 +1188,9 @@
                             <TextBlock Grid.Column="1"
                                        VerticalAlignment="Center"
                                        FontSize="12"
-                                       Foreground="{StaticResource SecondaryTextBrush}">
+                                       Foreground="{DynamicResource SecondaryTextBrush}">
                                 <Run Text="Range: "/>
-                                <Run Text="{Binding MouseEffectiveRangeSummary, Mode=OneWay}" Foreground="{StaticResource PrimaryTextBrush}" FontWeight="SemiBold"/>
+                                <Run Text="{Binding MouseEffectiveRangeSummary, Mode=OneWay}" Foreground="{DynamicResource PrimaryTextBrush}" FontWeight="SemiBold"/>
                             </TextBlock>
                         </Grid>
                     </StackPanel>
@@ -1190,7 +1204,7 @@
                     <StackPanel>
                         <DockPanel Margin="0,0,0,8">
                             <TextBlock Text="RECORD MACRO" FontSize="11" FontWeight="Bold"
-                                       Foreground="{StaticResource SecondaryTextBrush}"
+                                       Foreground="{DynamicResource SecondaryTextBrush}"
                                        VerticalAlignment="Center"/>
                             <CheckBox IsChecked="{Binding RecordMouseInMacros}"
                                       Content="Include mouse clicks"
@@ -1213,10 +1227,10 @@
                                     Height="34"
                                     Cursor="Hand"
                                     FontWeight="Bold"
-                                    Foreground="White">
+                                    Foreground="{DynamicResource OnAccentTextBrush}">
                                 <Button.Style>
                                     <Style TargetType="Button">
-                                        <Setter Property="Background" Value="#DC2626"/>
+                                        <Setter Property="Background" Value="{DynamicResource DangerHoverBrush}"/>
                                         <Setter Property="Template">
                                             <Setter.Value>
                                                 <ControlTemplate TargetType="Button">
@@ -1233,7 +1247,7 @@
                                         </Setter>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsRecording}" Value="True">
-                                                <Setter Property="Background" Value="#991B1B"/>
+                                                <Setter Property="Background" Value="{DynamicResource DangerPressedBrush}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -1243,7 +1257,7 @@
                             <TextBlock Grid.Column="2"
                                        Text="{Binding RecordingStatusText}"
                                        FontSize="12"
-                                       Foreground="{StaticResource SecondaryTextBrush}"
+                                       Foreground="{DynamicResource SecondaryTextBrush}"
                                        VerticalAlignment="Center"
                                        TextWrapping="Wrap"/>
                         </Grid>
@@ -1285,7 +1299,7 @@
                 <Border Style="{StaticResource CardStyle}">
                     <StackPanel>
                         <TextBlock Text="PLAYBACK MODE" FontSize="11" FontWeight="Bold"
-                                   Foreground="{StaticResource SecondaryTextBrush}"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"
                                    Margin="0,0,0,8"/>
 
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
@@ -1305,7 +1319,7 @@
                                      MaxLength="4"/>
                             <TextBlock Text="times"
                                        VerticalAlignment="Center"
-                                       Foreground="{StaticResource SecondaryTextBrush}"
+                                       Foreground="{DynamicResource SecondaryTextBrush}"
                                        Margin="0,0,16,0"/>
                             <RadioButton GroupName="PlaybackMode"
                                          Content="Loop until stopped"
@@ -1317,14 +1331,14 @@
                                   FontSize="12"
                                   Margin="0,0,0,10"/>
 
-                        <Separator Background="#283042" Margin="0,0,0,10"/>
+                        <Separator Margin="0,0,0,10"/>
 
                         <DockPanel Margin="0,0,0,10">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="PRESET START / STOP"
                                            FontSize="10"
                                            FontWeight="Bold"
-                                           Foreground="{StaticResource SecondaryTextBrush}"
+                                           Foreground="{DynamicResource SecondaryTextBrush}"
                                            VerticalAlignment="Center"
                                            Margin="0,0,10,0"/>
                                 <Border CornerRadius="5"
@@ -1334,12 +1348,12 @@
                                         VerticalAlignment="Center">
                                     <Border.Style>
                                         <Style TargetType="Border">
-                                            <Setter Property="Background" Value="#232A3B"/>
-                                            <Setter Property="BorderBrush" Value="#3C4863"/>
+                                            <Setter Property="Background" Value="{DynamicResource KeycapBgBrush}"/>
+                                            <Setter Property="BorderBrush" Value="{DynamicResource StrongBorderBrush}"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding HasCustomPresetTriggerHotkey}" Value="True">
-                                                    <Setter Property="Background" Value="#172554"/>
-                                                    <Setter Property="BorderBrush" Value="#3B82F6"/>
+                                                    <Setter Property="Background" Value="{DynamicResource AccentSubtleBgBrush}"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -1351,7 +1365,7 @@
                                 </Border>
                                 <TextBlock Text="{Binding PresetTriggerStatusHint}"
                                            FontSize="11"
-                                           Foreground="{StaticResource SecondaryTextBrush}"
+                                           Foreground="{DynamicResource SecondaryTextBrush}"
                                            VerticalAlignment="Center"
                                            Margin="8,0,0,0"/>
                             </StackPanel>
@@ -1382,12 +1396,12 @@
                             </StackPanel>
                         </DockPanel>
 
-                        <Separator Background="#283042" Margin="0,0,0,10"/>
+                        <Separator Margin="0,0,0,10"/>
 
                         <!-- High-Contrast Macro Sequence Details Inspector -->
                         <DockPanel Margin="0,0,0,8">
                             <TextBlock Text="MACRO SEQUENCE DETAILS" FontSize="11" FontWeight="Bold"
-                                       Foreground="{StaticResource SecondaryTextBrush}"
+                                       Foreground="{DynamicResource SecondaryTextBrush}"
                                        VerticalAlignment="Center"/>
                             <Button Content="Edit Macro"
                                     Command="{Binding EditSelectedMacroCommand}"
@@ -1399,8 +1413,8 @@
                                     ToolTip="Edit buttons and gaps between presses (max 60s)"/>
                         </DockPanel>
 
-                        <Border Background="#141822"
-                                BorderBrush="#252D3E"
+                        <Border Background="{DynamicResource SubtleBgBrush}"
+                                BorderBrush="{DynamicResource CardBorderBrush}"
                                 BorderThickness="1"
                                 CornerRadius="6"
                                 Padding="10">
@@ -1416,14 +1430,14 @@
                             </Border.Style>
                             <TextBlock Text="Click a saved macro in the Favourites list on the right (or record one above) to inspect every key/click, hold duration, and gap between presses."
                                        FontSize="11"
-                                       Foreground="{StaticResource SecondaryTextBrush}"
+                                       Foreground="{DynamicResource SecondaryTextBrush}"
                                        TextWrapping="Wrap"/>
                         </Border>
 
                         <StackPanel Visibility="{Binding ShowMacroSequenceDetails, Converter={StaticResource BoolToVis}}"
                                     DataContext="{Binding SelectedPresetDetails}">
-                            <Border Background="#141C2B"
-                                    BorderBrush="#6D28D9"
+                            <Border Background="{DynamicResource ElevatedBgBrush}"
+                                    BorderBrush="{DynamicResource KindMacroBgBrush}"
                                     BorderThickness="1"
                                     CornerRadius="8"
                                     Padding="10,8"
@@ -1433,21 +1447,21 @@
                                         <TextBlock Text="{Binding PresetName}"
                                                    FontSize="13"
                                                    FontWeight="Bold"
-                                                   Foreground="#FFFFFF"
+                                                   Foreground="{DynamicResource PrimaryTextBrush}"
                                                    TextTrimming="CharacterEllipsis"/>
-                                        <Border Background="#6D28D9"
+                                        <Border Background="{DynamicResource KindMacroBgBrush}"
                                                 CornerRadius="4"
                                                 Padding="6,2"
                                                 HorizontalAlignment="Right">
-                                            <TextBlock Text="{Binding ModeBadge}" FontSize="9" FontWeight="Bold" Foreground="#FFFFFF"/>
+                                            <TextBlock Text="{Binding ModeBadge}" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource OnAccentTextBrush}"/>
                                         </Border>
                                     </DockPanel>
-                                    <TextBlock Text="{Binding HoldSummary}" FontSize="11" FontWeight="SemiBold" Foreground="#E2E8F0" Margin="0,4,0,0"/>
-                                    <TextBlock Text="{Binding GapSummary}" FontSize="11" Foreground="#93C5FD" Margin="0,2,0,0"/>
+                                    <TextBlock Text="{Binding HoldSummary}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,4,0,0"/>
+                                    <TextBlock Text="{Binding GapSummary}" FontSize="11" Foreground="{DynamicResource LinkTextBrush}" Margin="0,2,0,0"/>
                                     <TextBlock Text="{Binding ExtraInfo}"
                                                Visibility="{Binding HasExtraInfo, Converter={StaticResource BoolToVis}}"
                                                FontSize="11"
-                                               Foreground="#CBD5E1"
+                                               Foreground="{DynamicResource PrimaryTextBrush}"
                                                Margin="0,2,0,0"/>
                                 </StackPanel>
                             </Border>
@@ -1459,22 +1473,22 @@
                                             <StackPanel Margin="0,0,0,4">
                                                 <!-- Gap / Overlap Indicator Pill -->
                                                 <Border Visibility="{Binding HasGap, Converter={StaticResource BoolToVis}}"
-                                                        Background="#0F2942"
-                                                        BorderBrush="#38BDF8"
+                                                        Background="{DynamicResource InfoBgBrush}"
+                                                        BorderBrush="{DynamicResource InfoBrush}"
                                                         BorderThickness="1"
                                                         CornerRadius="4"
                                                         Padding="7,2"
                                                         Margin="18,1,0,4"
                                                         HorizontalAlignment="Left">
-                                                    <TextBlock FontSize="10" FontWeight="SemiBold" Foreground="#BAE6FD">
+                                                    <TextBlock FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource InfoTextBrush}">
                                                         <Run Text="↓ "/>
                                                         <Run Text="{Binding GapLabel, Mode=OneWay}"/>
                                                     </TextBlock>
                                                 </Border>
 
                                                 <!-- Input Press Step Card -->
-                                                <Border Background="#141A27"
-                                                        BorderBrush="#334155"
+                                                <Border Background="{DynamicResource SubtleBgBrush}"
+                                                        BorderBrush="{DynamicResource CardBorderBrush}"
                                                         BorderThickness="1"
                                                         CornerRadius="6"
                                                         Padding="8,6">
@@ -1492,18 +1506,18 @@
                                                                    Text="{Binding StepNumber, StringFormat=#{0}}"
                                                                    FontSize="11"
                                                                    FontWeight="Bold"
-                                                                   Foreground="#94A3B8"
+                                                                   Foreground="{DynamicResource SecondaryTextBrush}"
                                                                    VerticalAlignment="Center"/>
 
                                                         <Border Grid.Column="2" CornerRadius="5" Padding="9,3" BorderThickness="1" VerticalAlignment="Center">
                                                             <Border.Style>
                                                                 <Style TargetType="Border">
-                                                                    <Setter Property="Background" Value="#1D4ED8"/>
-                                                                    <Setter Property="BorderBrush" Value="#93C5FD"/>
+                                                                    <Setter Property="Background" Value="{DynamicResource KindKeyBgBrush}"/>
+                                                                    <Setter Property="BorderBrush" Value="{DynamicResource LinkTextBrush}"/>
                                                                     <Style.Triggers>
                                                                         <DataTrigger Binding="{Binding IsMouse}" Value="True">
-                                                                            <Setter Property="Background" Value="#B45309"/>
-                                                                            <Setter Property="BorderBrush" Value="#FCD34D"/>
+                                                                            <Setter Property="Background" Value="{DynamicResource KindMouseBgBrush}"/>
+                                                                            <Setter Property="BorderBrush" Value="{DynamicResource WaitingBrush}"/>
                                                                         </DataTrigger>
                                                                     </Style.Triggers>
                                                                 </Style>
@@ -1511,7 +1525,7 @@
                                                             <TextBlock Text="{Binding InputLabel}"
                                                                        FontSize="12"
                                                                        FontWeight="Bold"
-                                                                       Foreground="#FFFFFF"/>
+                                                                       Foreground="{DynamicResource OnAccentTextBrush}"/>
                                                         </Border>
 
                                                         <TextBlock Grid.Column="4"
@@ -1519,12 +1533,12 @@
                                                                    Visibility="{Binding HasPosition, Converter={StaticResource BoolToVis}}"
                                                                    FontSize="11"
                                                                    FontWeight="SemiBold"
-                                                                   Foreground="#FDE68A"
+                                                                   Foreground="{DynamicResource WaitingTextBrush}"
                                                                    VerticalAlignment="Center"/>
 
                                                         <Border Grid.Column="5"
-                                                                Background="#11322A"
-                                                                BorderBrush="#34D399"
+                                                                Background="{DynamicResource RunningBgBrush}"
+                                                                BorderBrush="{DynamicResource RunningBrush}"
                                                                 BorderThickness="1"
                                                                 CornerRadius="4"
                                                                 Padding="7,2"
@@ -1532,7 +1546,7 @@
                                                             <TextBlock Text="{Binding HoldDurationLabel}"
                                                                        FontSize="10"
                                                                        FontWeight="Bold"
-                                                                       Foreground="#A7F3D0"/>
+                                                                       Foreground="{DynamicResource RunningTextBrush}"/>
                                                         </Border>
                                                     </Grid>
                                                 </Border>
@@ -1550,7 +1564,7 @@
             <Border Style="{StaticResource CardStyle}" Margin="0">
                 <StackPanel>
                     <TextBlock Text="WINDOW FOCUS FILTER" FontSize="11" FontWeight="Bold"
-                               Foreground="{StaticResource SecondaryTextBrush}"
+                               Foreground="{DynamicResource SecondaryTextBrush}"
                                Margin="0,0,0,8"/>
 
                     <CheckBox IsChecked="{Binding OnlyWhenWindowFocused}"
@@ -1588,12 +1602,12 @@
                         <TextBlock Text="FAVOURITES"
                                    FontSize="11"
                                    FontWeight="Bold"
-                                   Foreground="{StaticResource SecondaryTextBrush}"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"
                                    VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding FavouritesCountLabel}"
                                    Margin="8,0,0,0"
                                    FontSize="11"
-                                   Foreground="{StaticResource SecondaryTextBrush}"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"
                                    VerticalAlignment="Center"/>
                     </StackPanel>
                     <Button Content="{Binding MultiSelectButtonText}"
@@ -1605,9 +1619,9 @@
                             ToolTip="Toggle selecting multiple presets to stay active and highlighted simultaneously">
                         <Button.Style>
                             <Style TargetType="Button">
-                                <Setter Property="Background" Value="#252C3D"/>
-                                <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}"/>
-                                <Setter Property="BorderBrush" Value="#38435C"/>
+                                <Setter Property="Background" Value="{DynamicResource SecondaryButtonBgBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource StrongBorderBrush}"/>
                                 <Setter Property="BorderThickness" Value="1"/>
                                 <Setter Property="Template">
                                     <Setter.Value>
@@ -1622,7 +1636,7 @@
                                             </Border>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
@@ -1630,9 +1644,9 @@
                                 </Setter>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsMultiSelectActive}" Value="True">
-                                        <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
-                                        <Setter Property="Foreground" Value="#FFFFFF"/>
-                                        <Setter Property="BorderBrush" Value="#60A5FA"/>
+                                        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource OnAccentTextBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource InfoBrush}"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -1647,7 +1661,7 @@
                                  Text="{Binding NewFavouriteName, UpdateSourceTrigger=PropertyChanged}"
                                  MaxLength="40"/>
                         <TextBlock Text="Name (optional)..."
-                                   Foreground="#64748B"
+                                   Foreground="{DynamicResource MutedTextBrush}"
                                    FontSize="12"
                                    IsHitTestVisible="False"
                                    VerticalAlignment="Center"
@@ -1701,8 +1715,8 @@
 
                 <!-- Filter Bar: All | Keyboard | Mouse | Macro -->
                 <Border DockPanel.Dock="Top"
-                        Background="#161B26"
-                        BorderBrush="{StaticResource CardBorderBrush}"
+                        Background="{DynamicResource SubtleBgBrush}"
+                        BorderBrush="{DynamicResource CardBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="7"
                         Padding="3"
@@ -1727,7 +1741,7 @@
                             <Button.Style>
                                 <Style TargetType="Button">
                                     <Setter Property="Background" Value="Transparent"/>
-                                    <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
                                     <Setter Property="Template">
                                         <Setter.Value>
                                             <ControlTemplate TargetType="Button">
@@ -1739,8 +1753,8 @@
                                     </Setter>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsFilterAll}" Value="True">
-                                            <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
-                                            <Setter Property="Foreground" Value="White"/>
+                                            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource OnAccentTextBrush}"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -1756,7 +1770,7 @@
                             <Button.Style>
                                 <Style TargetType="Button">
                                     <Setter Property="Background" Value="Transparent"/>
-                                    <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
                                     <Setter Property="Template">
                                         <Setter.Value>
                                             <ControlTemplate TargetType="Button">
@@ -1768,8 +1782,8 @@
                                     </Setter>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsFilterKeyboard}" Value="True">
-                                            <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
-                                            <Setter Property="Foreground" Value="White"/>
+                                            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource OnAccentTextBrush}"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -1785,7 +1799,7 @@
                             <Button.Style>
                                 <Style TargetType="Button">
                                     <Setter Property="Background" Value="Transparent"/>
-                                    <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
                                     <Setter Property="Template">
                                         <Setter.Value>
                                             <ControlTemplate TargetType="Button">
@@ -1797,8 +1811,8 @@
                                     </Setter>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsFilterMouse}" Value="True">
-                                            <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
-                                            <Setter Property="Foreground" Value="White"/>
+                                            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource OnAccentTextBrush}"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -1814,7 +1828,7 @@
                             <Button.Style>
                                 <Style TargetType="Button">
                                     <Setter Property="Background" Value="Transparent"/>
-                                    <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
                                     <Setter Property="Template">
                                         <Setter.Value>
                                             <ControlTemplate TargetType="Button">
@@ -1826,8 +1840,8 @@
                                     </Setter>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsFilterMacro}" Value="True">
-                                            <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
-                                            <Setter Property="Foreground" Value="White"/>
+                                            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource OnAccentTextBrush}"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -1839,8 +1853,8 @@
                 <!-- Empty State -->
                 <Border DockPanel.Dock="Top"
                         Visibility="{Binding IsFavouritesEmpty, Converter={StaticResource BoolToVis}}"
-                        Background="#141822"
-                        BorderBrush="#252D3E"
+                        Background="{DynamicResource SubtleBgBrush}"
+                        BorderBrush="{DynamicResource CardBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="8"
                         Padding="14">
@@ -1850,28 +1864,37 @@
                                    FontSize="12"
                                    Margin="0,0,0,4"/>
                         <TextBlock Text="Save keys, keyboard/mouse presets, or macros above to load them in one click."
-                                   Foreground="{StaticResource SecondaryTextBrush}"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"
                                    FontSize="11"
                                    TextWrapping="Wrap"/>
+                        <Button Content="Import from General…"
+                                Command="{Binding OpenImportFromGeneralCommand}"
+                                Visibility="{Binding CanImportFromGeneralIntoEmptyState, Converter={StaticResource BoolToVis}}"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Padding="10,4"
+                                FontSize="11"
+                                Margin="0,10,0,0"
+                                HorizontalAlignment="Left"
+                                ToolTip="Copy or move saved presets &amp; macros from General into this profile"/>
                     </StackPanel>
                 </Border>
 
                 <!-- Filtered Empty State -->
                 <Border DockPanel.Dock="Top"
                         Visibility="{Binding IsFilteredFavouritesEmpty, Converter={StaticResource BoolToVis}}"
-                        Background="#141822"
-                        BorderBrush="#252D3E"
+                        Background="{DynamicResource SubtleBgBrush}"
+                        BorderBrush="{DynamicResource CardBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="8"
                         Padding="12">
                     <TextBlock Text="{Binding FavouritesFilterEmptyMessage}"
-                               Foreground="{StaticResource SecondaryTextBrush}"
+                               Foreground="{DynamicResource SecondaryTextBrush}"
                                FontSize="11"
                                HorizontalAlignment="Center"/>
                 </Border>
 
                 <!-- Saved Favourites List -->
-                <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="470">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" VerticalAlignment="Top">
                     <ItemsControl ItemsSource="{Binding FilteredFavourites}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type models:FavouriteItem}">
@@ -1892,8 +1915,8 @@
                                         <Button.Template>
                                             <ControlTemplate TargetType="Button">
                                                 <Border x:Name="CardBd"
-                                                        Background="#202736"
-                                                        BorderBrush="#2E374C"
+                                                        Background="{DynamicResource ElevatedBgBrush}"
+                                                        BorderBrush="{DynamicResource CardBorderBrush}"
                                                         BorderThickness="1"
                                                         CornerRadius="8"
                                                         Padding="10,8">
@@ -1916,21 +1939,21 @@
                                                                 <Border Grid.Column="0" CornerRadius="4" Padding="6,2" Margin="0,0,8,0" VerticalAlignment="Center">
                                                                     <Border.Style>
                                                                         <Style TargetType="Border">
-                                                                            <Setter Property="Background" Value="#1E3A8A"/>
+                                                                            <Setter Property="Background" Value="{DynamicResource KindKeyBgBrush}"/>
                                                                             <Style.Triggers>
                                                                                 <DataTrigger Binding="{Binding Kind}" Value="{x:Static models:FavouriteKind.SpamPreset}">
-                                                                                    <Setter Property="Background" Value="#115E59"/>
+                                                                                    <Setter Property="Background" Value="{DynamicResource KindKeyboardBgBrush}"/>
                                                                                 </DataTrigger>
                                                                                 <DataTrigger Binding="{Binding Kind}" Value="{x:Static models:FavouriteKind.MousePreset}">
-                                                                                    <Setter Property="Background" Value="#B45309"/>
+                                                                                    <Setter Property="Background" Value="{DynamicResource KindMouseBgBrush}"/>
                                                                                 </DataTrigger>
                                                                                 <DataTrigger Binding="{Binding Kind}" Value="{x:Static models:FavouriteKind.Macro}">
-                                                                                    <Setter Property="Background" Value="#6D28D9"/>
+                                                                                    <Setter Property="Background" Value="{DynamicResource KindMacroBgBrush}"/>
                                                                                 </DataTrigger>
                                                                             </Style.Triggers>
                                                                         </Style>
                                                                     </Border.Style>
-                                                                    <TextBlock Text="{Binding KindBadge}" FontSize="9" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                                                    <TextBlock Text="{Binding KindBadge}" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource OnAccentTextBrush}"/>
                                                                 </Border>
                                                                 <TextBlock Grid.Column="1"
                                                                            Text="{Binding Name}"
@@ -1942,7 +1965,7 @@
                                                             <TextBlock Grid.Row="1"
                                                                        Text="{Binding Summary}"
                                                                        FontSize="11"
-                                                                       Foreground="{StaticResource SecondaryTextBrush}"
+                                                                       Foreground="{DynamicResource SecondaryTextBrush}"
                                                                        Margin="0,4,0,0"
                                                                        TextTrimming="CharacterEllipsis"/>
                                                         </Grid>
@@ -1958,16 +1981,16 @@
                                                                 ToolTip="Start / Stop trigger key for this preset">
                                                             <Border.Style>
                                                                 <Style TargetType="Border">
-                                                                    <Setter Property="Background" Value="#151B27"/>
-                                                                    <Setter Property="BorderBrush" Value="#334155"/>
+                                                                    <Setter Property="Background" Value="{DynamicResource KeycapBgBrush}"/>
+                                                                    <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
                                                                     <Style.Triggers>
                                                                         <DataTrigger Binding="{Binding HasCustomTriggerHotkey}" Value="True">
-                                                                            <Setter Property="Background" Value="#172554"/>
-                                                                            <Setter Property="BorderBrush" Value="#3B82F6"/>
+                                                                            <Setter Property="Background" Value="{DynamicResource AccentSubtleBgBrush}"/>
+                                                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                                                         </DataTrigger>
                                                                         <DataTrigger Binding="{Binding IsRunning}" Value="True">
-                                                                            <Setter Property="Background" Value="#143D28"/>
-                                                                            <Setter Property="BorderBrush" Value="#22C55E"/>
+                                                                            <Setter Property="Background" Value="{DynamicResource RunningBgBrush}"/>
+                                                                            <Setter Property="BorderBrush" Value="{DynamicResource RunningBrush}"/>
                                                                         </DataTrigger>
                                                                     </Style.Triggers>
                                                                 </Style>
@@ -1975,14 +1998,14 @@
                                                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                                                                 <Ellipse Width="6"
                                                                          Height="6"
-                                                                         Fill="{StaticResource RunningBrush}"
+                                                                         Fill="{DynamicResource RunningBrush}"
                                                                          Margin="0,0,5,0"
                                                                          VerticalAlignment="Center"
                                                                          Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}"/>
                                                                 <TextBlock Text="{Binding TriggerBadgeText}"
                                                                            FontSize="11"
                                                                            FontWeight="Bold"
-                                                                           Foreground="#F8FAFC"
+                                                                           Foreground="{DynamicResource PrimaryTextBrush}"
                                                                            VerticalAlignment="Center"/>
                                                             </StackPanel>
                                                         </Border>
@@ -1990,12 +2013,12 @@
                                                 </Border>
                                                 <ControlTemplate.Triggers>
                                                     <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                                        <Setter TargetName="CardBd" Property="Background" Value="#1E3A5F"/>
-                                                        <Setter TargetName="CardBd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                                        <Setter TargetName="CardBd" Property="Background" Value="{DynamicResource SelectedBgBrush}"/>
+                                                        <Setter TargetName="CardBd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                                     </DataTrigger>
                                                     <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="CardBd" Property="Background" Value="#283144"/>
-                                                        <Setter TargetName="CardBd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                                        <Setter TargetName="CardBd" Property="Background" Value="{DynamicResource HoverBgBrush}"/>
+                                                        <Setter TargetName="CardBd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                                     </Trigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
@@ -2011,23 +2034,23 @@
                                         <Button.Template>
                                             <ControlTemplate TargetType="Button">
                                                 <Border x:Name="EditBd"
-                                                        Background="#202736"
-                                                        BorderBrush="#2E374C"
+                                                        Background="{DynamicResource ElevatedBgBrush}"
+                                                        BorderBrush="{DynamicResource CardBorderBrush}"
                                                         BorderThickness="1"
                                                         CornerRadius="8">
                                                     <TextBlock x:Name="EditTxt"
                                                                Text="✎"
                                                                FontSize="13"
                                                                FontWeight="Bold"
-                                                               Foreground="{StaticResource SecondaryTextBrush}"
+                                                               Foreground="{DynamicResource SecondaryTextBrush}"
                                                                HorizontalAlignment="Center"
                                                                VerticalAlignment="Center"/>
                                                 </Border>
                                                 <ControlTemplate.Triggers>
                                                     <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="EditBd" Property="Background" Value="#1E3A5F"/>
-                                                        <Setter TargetName="EditBd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-                                                        <Setter TargetName="EditTxt" Property="Foreground" Value="#93C5FD"/>
+                                                        <Setter TargetName="EditBd" Property="Background" Value="{DynamicResource SelectedBgBrush}"/>
+                                                        <Setter TargetName="EditBd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                        <Setter TargetName="EditTxt" Property="Foreground" Value="{DynamicResource LinkTextBrush}"/>
                                                     </Trigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
@@ -2044,23 +2067,23 @@
                                         <Button.Template>
                                             <ControlTemplate TargetType="Button">
                                                 <Border x:Name="DelBd"
-                                                        Background="#202736"
-                                                        BorderBrush="#2E374C"
+                                                        Background="{DynamicResource ElevatedBgBrush}"
+                                                        BorderBrush="{DynamicResource CardBorderBrush}"
                                                         BorderThickness="1"
                                                         CornerRadius="8">
                                                     <TextBlock x:Name="DelTxt"
                                                                Text="×"
                                                                FontSize="15"
                                                                FontWeight="Bold"
-                                                               Foreground="{StaticResource SecondaryTextBrush}"
+                                                               Foreground="{DynamicResource SecondaryTextBrush}"
                                                                HorizontalAlignment="Center"
                                                                VerticalAlignment="Center"/>
                                                 </Border>
                                                 <ControlTemplate.Triggers>
                                                     <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="DelBd" Property="Background" Value="#3B1A20"/>
-                                                        <Setter TargetName="DelBd" Property="BorderBrush" Value="{StaticResource DangerBrush}"/>
-                                                        <Setter TargetName="DelTxt" Property="Foreground" Value="#FCA5A5"/>
+                                                        <Setter TargetName="DelBd" Property="Background" Value="{DynamicResource DangerBgBrush}"/>
+                                                        <Setter TargetName="DelBd" Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
+                                                        <Setter TargetName="DelTxt" Property="Foreground" Value="{DynamicResource DangerTextBrush}"/>
                                                     </Trigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
@@ -2089,7 +2112,7 @@
                             </Style.Triggers>
                         </Style>
                     </Border.Style>
-                    <StackPanel HorizontalAlignment="Center" MaxWidth="540">
+                    <StackPanel HorizontalAlignment="Center">
                         <TextBlock Text="Select or Create a Game / Application Profile"
                                    FontSize="16"
                                    FontWeight="Bold"
@@ -2097,111 +2120,36 @@
                                    Margin="0,0,0,8"/>
                         <TextBlock Text="Profiles in Focused Apps keep separate Keyboard, Mouse, Macro, and Favourite configurations from General mode. For browsers and cloud gaming platforms, select the game you are playing or create a profile with online icon search."
                                    FontSize="12"
-                                   Foreground="{StaticResource SecondaryTextBrush}"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"
                                    TextAlignment="Center"
                                    TextWrapping="Wrap"
+                                   MaxWidth="540"
                                    Margin="0,0,0,16"/>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <WrapPanel HorizontalAlignment="Center">
                             <Button Content="+ Create New Profile"
                                     Command="{Binding CreateProfileCommand}"
                                     Style="{StaticResource SecondaryButtonStyle}"
                                     Padding="14,8"
-                                    Margin="0,0,10,0"/>
+                                    Margin="5,4"/>
                             <Button Content="Link Existing Preset"
                                     Command="{Binding LinkExistingProfileCommand}"
                                     Style="{StaticResource SecondaryButtonStyle}"
                                     Padding="14,8"
-                                    Margin="0,0,10,0"/>
+                                    Margin="5,4"/>
                             <Button Content="Import Share Code"
                                     Command="{Binding OpenImportCodeCommand}"
                                     Style="{StaticResource SecondaryButtonStyle}"
-                                    Padding="14,8"/>
-                        </StackPanel>
+                                    Padding="14,8"
+                                    Margin="5,4"/>
+                            <Button Content="Manage Saved Profiles"
+                                    Command="{Binding OpenManageProfilesCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Padding="14,8"
+                                    Margin="5,4"/>
+                        </WrapPanel>
                     </StackPanel>
                 </Border>
             </Grid>
         </ScrollViewer>
-
-        <!-- FOOTER ROW -->
-        <Grid Grid.Row="3" Margin="2,10,2,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-
-            <TextBlock Text="{Binding FooterHintText}"
-                       FontSize="11"
-                       Foreground="{StaticResource SecondaryTextBrush}"
-                       VerticalAlignment="Center"/>
-
-            <Button Grid.Column="1"
-                    Content="Changelog"
-                    Click="OpenChangelog_Click"
-                    Cursor="Hand"
-                    Margin="0,0,8,0"
-                    ToolTip="View live release history &amp; changelog from GitHub">
-                <Button.Template>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd"
-                                Background="#1E2534"
-                                BorderBrush="#313B52"
-                                BorderThickness="1"
-                                CornerRadius="6"
-                                Padding="8,3">
-                            <TextBlock Text="{TemplateBinding Content}"
-                                       FontSize="11"
-                                       Foreground="#93C5FD"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#273044"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Button.Template>
-            </Button>
-
-            <Button Grid.Column="2"
-                    Content="Open Settings Folder"
-                    Command="{Binding OpenSettingsFolderCommand}"
-                    Cursor="Hand"
-                    Margin="0,0,8,0"
-                    ToolTip="{Binding SettingsFilePath}">
-                <Button.Template>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd"
-                                Background="#1E2534"
-                                BorderBrush="#313B52"
-                                BorderThickness="1"
-                                CornerRadius="6"
-                                Padding="8,3">
-                            <TextBlock Text="{TemplateBinding Content}"
-                                       FontSize="11"
-                                       Foreground="#93C5FD"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#273044"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Button.Template>
-            </Button>
-
-            <Border Grid.Column="3"
-                    Background="#1E2534"
-                    BorderBrush="#313B52"
-                    BorderThickness="1"
-                    CornerRadius="6"
-                    Padding="8,3"
-                    ToolTip="If your MMO runs as Administrator, Windows blocks standard-privilege apps from sending input to it (UIPI). Right-click Once MKB Macro.exe and choose 'Run as administrator'.">
-                <TextBlock FontSize="11">
-                    <Run Text="Mode: " Foreground="{StaticResource SecondaryTextBrush}"/>
-                    <Run Text="{Binding PrivilegeLabel, Mode=OneWay}" FontWeight="SemiBold"/>
-                </TextBlock>
-            </Border>
-        </Grid>
     </Grid>
 </Window>
