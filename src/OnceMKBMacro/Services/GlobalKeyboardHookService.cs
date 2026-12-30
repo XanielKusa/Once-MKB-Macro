@@ -20,6 +20,8 @@ public sealed class GlobalKeyboardHookService : IGlobalKeyboardHookService
     private IntPtr _hookHandle = IntPtr.Zero;
     private KeyBinding _triggerHotkey = KeyBindingFactory.DefaultTriggerHotkey;
     private KeyBinding _emergencyStopHotkey = KeyBindingFactory.DefaultEmergencyStopHotkey;
+    private KeyBinding? _recordToggleHotkey;
+    private KeyBinding? _recordPauseHotkey;
     private List<KeyBinding> _customHotkeys = new();
     private Action<KeyBinding>? _captureCallback;
     private bool _isRecording;
@@ -27,6 +29,8 @@ public sealed class GlobalKeyboardHookService : IGlobalKeyboardHookService
 
     public event Action? TriggerPressed;
     public event Action? EmergencyStopPressed;
+    public event Action? RecordTogglePressed;
+    public event Action? RecordPausePressed;
     public event Action<KeyBinding>? CustomHotkeyPressed;
     public event Action<KeyBinding, bool, long>? PhysicalKeyEvent;
 
@@ -61,6 +65,15 @@ public sealed class GlobalKeyboardHookService : IGlobalKeyboardHookService
         {
             _triggerHotkey = triggerHotkey ?? throw new ArgumentNullException(nameof(triggerHotkey));
             _emergencyStopHotkey = emergencyStopHotkey ?? throw new ArgumentNullException(nameof(emergencyStopHotkey));
+        }
+    }
+
+    public void UpdateRecordingHotkeys(KeyBinding? recordToggleHotkey, KeyBinding? recordPauseHotkey)
+    {
+        lock (_stateLock)
+        {
+            _recordToggleHotkey = recordToggleHotkey;
+            _recordPauseHotkey = recordPauseHotkey;
         }
     }
 
@@ -153,6 +166,8 @@ public sealed class GlobalKeyboardHookService : IGlobalKeyboardHookService
             bool shouldEmitKeyUp;
             KeyBinding triggerUp;
             KeyBinding emergencyUp;
+            KeyBinding? recordToggleUp;
+            KeyBinding? recordPauseUp;
 
             lock (_stateLock)
             {
@@ -160,11 +175,15 @@ public sealed class GlobalKeyboardHookService : IGlobalKeyboardHookService
                 shouldEmitKeyUp = _isRecording && _captureCallback is null;
                 triggerUp = _triggerHotkey;
                 emergencyUp = _emergencyStopHotkey;
+                recordToggleUp = _recordToggleHotkey;
+                recordPauseUp = _recordPauseHotkey;
             }
 
             if (shouldEmitKeyUp &&
                 !triggerUp.Matches(hookStruct.vkCode, hookStruct.scanCode, isExtended) &&
-                !emergencyUp.Matches(hookStruct.vkCode, hookStruct.scanCode, isExtended))
+                !emergencyUp.Matches(hookStruct.vkCode, hookStruct.scanCode, isExtended) &&
+                (recordToggleUp is null || !recordToggleUp.Matches(hookStruct.vkCode, hookStruct.scanCode, isExtended)) &&
+                (recordPauseUp is null || !recordPauseUp.Matches(hookStruct.vkCode, hookStruct.scanCode, isExtended)))
             {
                 var key = KeyBindingFactory.FromHookEvent(hookStruct.vkCode, hookStruct.scanCode, hookStruct.flags);
                 PhysicalKeyEvent?.Invoke(key, false, nowTicks);
@@ -179,6 +198,8 @@ public sealed class GlobalKeyboardHookService : IGlobalKeyboardHookService
         bool isRecording;
         KeyBinding trigger;
         KeyBinding emergencyStop;
+        KeyBinding? recordToggle;
+        KeyBinding? recordPause;
         KeyBinding? matchedCustomHotkey = null;
 
         lock (_stateLock)
@@ -201,6 +222,8 @@ public sealed class GlobalKeyboardHookService : IGlobalKeyboardHookService
             isRecording = _isRecording;
             trigger = _triggerHotkey;
             emergencyStop = _emergencyStopHotkey;
+            recordToggle = _recordToggleHotkey;
+            recordPause = _recordPauseHotkey;
 
             if (captureCallback is null && !isRecording)
             {
@@ -226,6 +249,14 @@ public sealed class GlobalKeyboardHookService : IGlobalKeyboardHookService
         if (emergencyStop.Matches(hookStruct.vkCode, hookStruct.scanCode, isExtended))
         {
             _dispatcher.BeginInvoke(() => EmergencyStopPressed?.Invoke());
+        }
+        else if (isRecording && recordPause is not null && recordPause.Matches(hookStruct.vkCode, hookStruct.scanCode, isExtended))
+        {
+            _dispatcher.BeginInvoke(() => RecordPausePressed?.Invoke());
+        }
+        else if (recordToggle is not null && recordToggle.Matches(hookStruct.vkCode, hookStruct.scanCode, isExtended))
+        {
+            _dispatcher.BeginInvoke(() => RecordTogglePressed?.Invoke());
         }
         else if (trigger.Matches(hookStruct.vkCode, hookStruct.scanCode, isExtended))
         {

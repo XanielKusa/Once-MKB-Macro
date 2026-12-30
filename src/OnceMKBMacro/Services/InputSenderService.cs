@@ -63,9 +63,88 @@ public sealed class InputSenderService : IInputSenderService
         }
     }
 
+    public void SendMouseWheel(int delta, bool isHorizontal = false)
+    {
+        if (delta == 0)
+        {
+            return;
+        }
+
+        var inputs = new[]
+        {
+            new NativeMethods.INPUT
+            {
+                Type = NativeMethods.INPUT_MOUSE,
+                Union = new NativeMethods.INPUTUNION
+                {
+                    mi = new NativeMethods.MOUSEINPUT
+                    {
+                        dx = 0,
+                        dy = 0,
+                        mouseData = unchecked((uint)delta),
+                        dwFlags = isHorizontal ? NativeMethods.MOUSEEVENTF_HWHEEL : NativeMethods.MOUSEEVENTF_WHEEL,
+                        time = 0,
+                        dwExtraInfo = InjectedExtraInfo
+                    }
+                }
+            }
+        };
+
+        _ = NativeMethods.SendInput(1, inputs, Marshal.SizeOf<NativeMethods.INPUT>());
+    }
+
     public void MoveCursor(int x, int y)
     {
+        var vLeft = NativeMethods.GetSystemMetrics(NativeMethods.SM_XVIRTUALSCREEN);
+        var vTop = NativeMethods.GetSystemMetrics(NativeMethods.SM_YVIRTUALSCREEN);
+        var vWidth = NativeMethods.GetSystemMetrics(NativeMethods.SM_CXVIRTUALSCREEN);
+        var vHeight = NativeMethods.GetSystemMetrics(NativeMethods.SM_CYVIRTUALSCREEN);
+
+        if (vWidth > 1 && vHeight > 1)
+        {
+            var (dx, dy) = ToVirtualDesktopAbsolute(x, y, vLeft, vTop, vWidth, vHeight);
+            var inputs = new[]
+            {
+                new NativeMethods.INPUT
+                {
+                    Type = NativeMethods.INPUT_MOUSE,
+                    Union = new NativeMethods.INPUTUNION
+                    {
+                        mi = new NativeMethods.MOUSEINPUT
+                        {
+                            dx = dx,
+                            dy = dy,
+                            mouseData = 0,
+                            dwFlags = NativeMethods.MOUSEEVENTF_MOVE
+                                    | NativeMethods.MOUSEEVENTF_ABSOLUTE
+                                    | NativeMethods.MOUSEEVENTF_VIRTUALDESK,
+                            time = 0,
+                            dwExtraInfo = InjectedExtraInfo
+                        }
+                    }
+                }
+            };
+
+            _ = NativeMethods.SendInput(1, inputs, Marshal.SizeOf<NativeMethods.INPUT>());
+        }
+
         _ = NativeMethods.SetCursorPos(x, y);
+    }
+
+    /// <summary>
+    /// Converts physical virtual-desktop pixel coordinates to Win32 SendInput normalized [0..65535] coordinates.
+    /// </summary>
+    public static (int Dx, int Dy) ToVirtualDesktopAbsolute(int x, int y, int vLeft, int vTop, int vWidth, int vHeight)
+    {
+        var safeWidth = Math.Max(1, vWidth - 1);
+        var safeHeight = Math.Max(1, vHeight - 1);
+
+        var normX = ((double)(x - vLeft) * 65535.0) / safeWidth;
+        var normY = ((double)(y - vTop) * 65535.0) / safeHeight;
+
+        var dx = (int)Math.Clamp(Math.Round(normX), 0.0, 65535.0);
+        var dy = (int)Math.Clamp(Math.Round(normY), 0.0, 65535.0);
+        return (dx, dy);
     }
 
     public void ReleaseAllHeldKeys()

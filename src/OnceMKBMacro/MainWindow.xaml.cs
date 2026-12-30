@@ -82,6 +82,7 @@ public partial class MainWindow : Window
         _viewModel.EditFavouriteRequested += OnEditFavouriteRequested;
         _viewModel.RecordingStarted += OnRecordingStarted;
         _viewModel.RecordingStopped += OnRecordingStopped;
+        _viewModel.RecordingOverlayStateChanged += OnRecordingOverlayStateChanged;
         _viewModel.EditSavedMacroRequested += OnEditSavedMacroRequested;
         _viewModel.EditDraftMacroRequested += OnEditDraftMacroRequested;
 
@@ -365,11 +366,32 @@ public partial class MainWindow : Window
         _recordingBorderOverlay = new RecordingBorderOverlayWindow();
         _recordingBorderOverlay.Show();
         _recordingBorderOverlay.PositionOnScreen(screenBounds);
+        _recordingBorderOverlay.SetAccentState(_viewModel.IsRecordingWarningState);
 
         _recordingControlBar = new RecordingControlBarWindow { DataContext = _viewModel };
         _recordingControlBar.StopRequested += OnOverlayStopRequested;
+        _recordingControlBar.PauseResumeRequested += OnOverlayPauseResumeRequested;
         _recordingControlBar.Show();
         _recordingControlBar.PositionAtTopCenter(screenBounds);
+    }
+
+    private void OnRecordingOverlayStateChanged()
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            _recordingBorderOverlay?.SetAccentState(_viewModel.IsRecordingWarningState);
+        });
+    }
+
+    private void OnOverlayPauseResumeRequested()
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_viewModel.CanPauseRecording)
+            {
+                _viewModel.TogglePauseRecordingCommand.Execute(null);
+            }
+        });
     }
 
     private void OnRecordingStopped()
@@ -405,6 +427,7 @@ public partial class MainWindow : Window
         if (_recordingControlBar is not null)
         {
             _recordingControlBar.StopRequested -= OnOverlayStopRequested;
+            _recordingControlBar.PauseResumeRequested -= OnOverlayPauseResumeRequested;
             _recordingControlBar.Close();
             _recordingControlBar = null;
         }
@@ -467,6 +490,7 @@ public partial class MainWindow : Window
         _viewModel.EditFavouriteRequested -= OnEditFavouriteRequested;
         _viewModel.RecordingStarted -= OnRecordingStarted;
         _viewModel.RecordingStopped -= OnRecordingStopped;
+        _viewModel.RecordingOverlayStateChanged -= OnRecordingOverlayStateChanged;
         _viewModel.EditSavedMacroRequested -= OnEditSavedMacroRequested;
         _viewModel.EditDraftMacroRequested -= OnEditDraftMacroRequested;
         _trayService.Dispose();

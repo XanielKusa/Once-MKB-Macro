@@ -120,6 +120,74 @@ public sealed class WindowFocusService : IWindowFocusService
         return true;
     }
 
+    public WindowBounds? GetWindowBounds(WindowInfo? target)
+    {
+        IntPtr hwnd = IntPtr.Zero;
+
+        if (target is null)
+        {
+            hwnd = NativeMethods.GetForegroundWindow();
+        }
+        else if (target.Handle != IntPtr.Zero && NativeMethods.IsWindow(target.Handle))
+        {
+            hwnd = target.Handle;
+        }
+        else
+        {
+            var open = GetOpenWindows();
+            var match = open.FirstOrDefault(w =>
+                (target.ProcessId != 0 && w.ProcessId == target.ProcessId) ||
+                (!string.IsNullOrWhiteSpace(target.ProcessName) &&
+                 (string.Equals(w.ProcessName, target.ProcessName, StringComparison.OrdinalIgnoreCase) ||
+                  ApplicationMetadataResolver.AreSamePlatformFamily(w.ProcessName, target.ProcessName))) &&
+                (string.IsNullOrWhiteSpace(target.RequiredTitleContains) ||
+                 w.Title.Contains(target.RequiredTitleContains, StringComparison.OrdinalIgnoreCase)));
+
+            if (match is not null)
+            {
+                hwnd = match.Handle;
+            }
+        }
+
+        return TryReadWindowBounds(hwnd);
+    }
+
+    public WindowBounds? GetForegroundWindowBounds(out string? processName)
+    {
+        processName = null;
+        var fg = NativeMethods.GetForegroundWindow();
+        if (fg == IntPtr.Zero)
+        {
+            return null;
+        }
+
+        var root = NativeMethods.GetAncestor(fg, NativeMethods.GA_ROOT);
+        var hwnd = root != IntPtr.Zero ? root : fg;
+
+        _ = NativeMethods.GetWindowThreadProcessId(hwnd, out var pid);
+        if (pid == 0 || pid == (uint)Environment.ProcessId)
+        {
+            return null;
+        }
+
+        processName = ResolveProcessName(pid);
+        return TryReadWindowBounds(hwnd);
+    }
+
+    private static WindowBounds? TryReadWindowBounds(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero || !NativeMethods.GetWindowRect(hwnd, out var rect))
+        {
+            return null;
+        }
+
+        var width = rect.Right - rect.Left;
+        var height = rect.Bottom - rect.Top;
+        return width > 0 && height > 0
+            ? new WindowBounds(rect.Left, rect.Top, width, height)
+            : null;
+    }
+
     private static string ReadWindowTitle(IntPtr hWnd)
     {
         var length = NativeMethods.GetWindowTextLengthW(hWnd);

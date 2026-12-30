@@ -414,4 +414,60 @@ public class SettingsStoreServiceTests
             }
         }
     }
+
+    public void SaveAndLoad_RoundTripsAdvancedMouseActionsSpeedAndRecordingHotkeys()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"OnceMKBMacro_AdvMacro_{Guid.NewGuid():N}");
+        var filePath = Path.Combine(tempDir, "settings.json");
+
+        try
+        {
+            var store = new SettingsStoreService(filePath);
+            var settings = AppSettings.CreateDefault();
+            settings.RecordToggleHotkey = new KeyBinding(0x7A, 0x57, false, "F11");
+            settings.RecordPauseHotkey = new KeyBinding(0x13, 0x45, false, "Pause");
+
+            var general = PresetConfiguration.CreateDefault();
+            general.Macro.MouseRecordMode = MouseRecordMode.ExactPath;
+            general.Macro.MacroCoordinateMode = MacroCoordinateMode.WindowRelative;
+            general.Macro.LastMacroPlaybackSpeed = 1.5;
+            general.Macro.RecordingCountdownEnabled = true;
+            general.Macro.Macros.Add(new MacroDefinition
+            {
+                Id = "adv-1",
+                Name = "Drag & Scroll",
+                DefaultPlaybackSpeed = 2.0,
+                CoordinateMode = MacroCoordinateMode.WindowRelative,
+                ReferenceWindowProcessName = "notepad",
+                Events = new List<MacroEvent>
+                {
+                    MacroEvent.CreateMouseMove(10, 20, 0, isWindowRelative: true),
+                    MacroEvent.CreateMouse(MouseButtonKind.Left, MacroKeyAction.Down, 10, 20, 10, isWindowRelative: true),
+                    MacroEvent.CreateMouse(MouseButtonKind.Left, MacroKeyAction.Up, 120, 220, 40, isWindowRelative: true),
+                    MacroEvent.CreateMouseScroll(-120, false, 120, 220, 50, isWindowRelative: true)
+                }
+            });
+            settings.ApplyGeneralConfiguration(general);
+
+            store.Save(settings);
+            var loaded = store.Load();
+
+            TestAssert.Equal("F11", loaded.RecordToggleHotkey!.DisplayName);
+            TestAssert.Equal("Pause", loaded.RecordPauseHotkey!.DisplayName);
+            TestAssert.Equal(MouseRecordMode.ExactPath, loaded.General!.Macro.MouseRecordMode);
+            TestAssert.Equal(MacroCoordinateMode.WindowRelative, loaded.General.Macro.MacroCoordinateMode);
+            TestAssert.Equal(1.5, loaded.General.Macro.LastMacroPlaybackSpeed);
+            TestAssert.True(loaded.General.Macro.RecordingCountdownEnabled);
+            TestAssert.Equal(4, loaded.General.Macro.Macros[0].Events.Count);
+            TestAssert.Equal(2.0, loaded.General.Macro.Macros[0].DefaultPlaybackSpeed);
+            TestAssert.Equal("notepad", loaded.General.Macro.Macros[0].ReferenceWindowProcessName);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
 }

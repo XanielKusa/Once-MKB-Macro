@@ -184,6 +184,8 @@ public sealed class MacroPlaybackService : IMacroPlaybackService
         {
             timerPeriodActive = NativeMethods.timeBeginPeriod(1) == 0;
             var iteration = 0;
+            var speed = MacroDefinition.ClampPlaybackSpeed(config.PlaybackSpeed);
+            var alwaysMoveForMacro = config.ReplayMousePositions || config.Macro.HasMousePathOrScroll;
 
             while (!token.IsCancellationRequested)
             {
@@ -201,6 +203,7 @@ public sealed class MacroPlaybackService : IMacroPlaybackService
                 SetIteration(iteration, totalIterations);
 
                 var iterationStart = Stopwatch.GetTimestamp();
+                var downPositions = new Dictionary<MouseButtonKind, (int X, int Y)>();
 
                 foreach (var ev in events)
                 {
@@ -216,7 +219,8 @@ public sealed class MacroPlaybackService : IMacroPlaybackService
 
                     if (ev.DelayFromPreviousMs > 0)
                     {
-                        WaitPrecise(ev.DelayFromPreviousMs, token);
+                        var scaledDelayMs = ev.DelayFromPreviousMs / speed;
+                        WaitPrecise(scaledDelayMs, token);
                         if (token.IsCancellationRequested)
                         {
                             break;
@@ -228,20 +232,45 @@ public sealed class MacroPlaybackService : IMacroPlaybackService
                         }
                     }
 
-                    if (ev.InputKind == MacroInputKind.Mouse && ev.MouseButton.HasValue)
+                    if (ev.InputKind == MacroInputKind.Mouse)
                     {
-                        if (config.ReplayMousePositions)
-                        {
-                            _inputSender.MoveCursor(ev.MouseX, ev.MouseY);
-                        }
+                        var (tx, ty) = ResolveCoordinates(ev, config);
 
-                        if (ev.Action == MacroKeyAction.Down)
+                        switch (ev.Action)
                         {
-                            _inputSender.SendMouseDown(ev.MouseButton.Value);
-                        }
-                        else
-                        {
-                            _inputSender.SendMouseUp(ev.MouseButton.Value);
+                            case MacroKeyAction.Move:
+                                _inputSender.MoveCursor(tx, ty);
+                                break;
+
+                            case MacroKeyAction.ScrollVertical:
+                            case MacroKeyAction.ScrollHorizontal:
+                                if (alwaysMoveForMacro || ev.IsWindowRelative)
+                                {
+                                    _inputSender.MoveCursor(tx, ty);
+                                }
+                                _inputSender.SendMouseWheel(ev.ScrollDelta, ev.Action == MacroKeyAction.ScrollHorizontal);
+                                break;
+
+                            case MacroKeyAction.Down when ev.MouseButton.HasValue:
+                                if (alwaysMoveForMacro || ev.IsWindowRelative)
+                                {
+                                    _inputSender.MoveCursor(tx, ty);
+                                }
+                                downPositions[ev.MouseButton.Value] = (tx, ty);
+                                _inputSender.SendMouseDown(ev.MouseButton.Value);
+                                break;
+
+                            case MacroKeyAction.Up when ev.MouseButton.HasValue:
+                                var movedSinceDown = downPositions.TryGetValue(ev.MouseButton.Value, out var downPt) &&
+                                                     (downPt.X != tx || downPt.Y != ty);
+                                downPositions.Remove(ev.MouseButton.Value);
+
+                                if (alwaysMoveForMacro || ev.IsWindowRelative || movedSinceDown)
+                                {
+                                    _inputSender.MoveCursor(tx, ty);
+                                }
+                                _inputSender.SendMouseUp(ev.MouseButton.Value);
+                                break;
                         }
                     }
                     else if (ev.Key is not null)
@@ -305,6 +334,19 @@ public sealed class MacroPlaybackService : IMacroPlaybackService
                 StateChanged?.Invoke();
             }
         }
+    }
+
+    private (int X, int Y) ResolveCoordinates(MacroEvent ev, MacroPlaybackConfig config)
+    {
+        if (!ev.IsWindowRelative)
+        {
+            return (ev.MouseX, ev.MouseY);
+        }
+
+        var bounds = _windowFocus.GetWindowBounds(config.TargetWindow);
+        return bounds.HasValue
+            ? (bounds.Value.Left + ev.MouseX, bounds.Value.Top + ev.MouseY)
+            : (ev.MouseX, ev.MouseY);
     }
 
     private bool WaitForFocusIfNeeded(MacroPlaybackConfig config, CancellationToken token)

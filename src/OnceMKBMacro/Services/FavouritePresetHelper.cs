@@ -151,7 +151,8 @@ public static class FavouritePresetHelper
         MacroDefinition macro,
         MacroPlaybackMode mode,
         int repeatCount,
-        KeyBinding? customTriggerHotkey = null)
+        KeyBinding? customTriggerHotkey = null,
+        double? playbackSpeed = null)
     {
         ArgumentNullException.ThrowIfNull(macro);
 
@@ -167,6 +168,7 @@ public static class FavouritePresetHelper
             MacroId = macro.Id,
             MacroPlaybackMode = mode,
             MacroRepeatCount = Math.Max(1, repeatCount),
+            MacroPlaybackSpeed = playbackSpeed.HasValue ? MacroDefinition.ClampPlaybackSpeed(playbackSpeed.Value) : null,
             MacroSummary = macro.Summary,
             CustomTriggerHotkey = customTriggerHotkey
         };

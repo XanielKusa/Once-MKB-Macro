@@ -4,15 +4,16 @@
         xmlns:vm="clr-namespace:OnceMKBMacro.ViewModels"
         Title="Edit Macro — Once MKB Macro"
         Icon="pack://application:,,,/Assets/app.ico"
-        Width="660"
-        Height="580"
-        MinWidth="580"
-        MinHeight="440"
+        Width="780"
+        Height="620"
+        MinWidth="680"
+        MinHeight="480"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource AppBgBrush}">
 
     <Grid Margin="16">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -34,7 +35,7 @@
                         </Border>
                         <TextBlock Text="{Binding MacroName}" FontSize="15" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
-                    <TextBlock Text="Edit pressed buttons and gaps between presses (seconds &amp; milliseconds only, max 60 seconds)."
+                    <TextBlock Text="Edit, reorder, add, or remove keyboard &amp; mouse steps (clicks, double-clicks, drags, paths, and scrolls). Delays capped at 60 seconds."
                                FontSize="11"
                                Foreground="{DynamicResource SecondaryTextBrush}"
                                Margin="0,4,0,0"
@@ -67,8 +68,18 @@
             <TextBlock Text="{Binding ValidationMessage}" Foreground="{DynamicResource DangerTextBrush}" FontSize="12" TextWrapping="Wrap"/>
         </Border>
 
+        <!-- Add Step Toolbar -->
+        <WrapPanel Grid.Row="2" Margin="0,0,0,10">
+            <TextBlock Text="ADD STEP:" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <Button Content="+ Key" Command="{Binding AddStepCommand}" CommandParameter="Key" Style="{StaticResource SecondaryButtonStyle}" Padding="9,4" FontSize="11" Margin="0,0,6,0"/>
+            <Button Content="+ Click" Command="{Binding AddStepCommand}" CommandParameter="Click" Style="{StaticResource SecondaryButtonStyle}" Padding="9,4" FontSize="11" Margin="0,0,6,0"/>
+            <Button Content="+ Drag" Command="{Binding AddStepCommand}" CommandParameter="Drag" Style="{StaticResource SecondaryButtonStyle}" Padding="9,4" FontSize="11" Margin="0,0,6,0"/>
+            <Button Content="+ Move" Command="{Binding AddStepCommand}" CommandParameter="Move" Style="{StaticResource SecondaryButtonStyle}" Padding="9,4" FontSize="11" Margin="0,0,6,0"/>
+            <Button Content="+ Scroll" Command="{Binding AddStepCommand}" CommandParameter="Scroll" Style="{StaticResource SecondaryButtonStyle}" Padding="9,4" FontSize="11"/>
+        </WrapPanel>
+
         <!-- Editable Steps List -->
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
             <ItemsControl ItemsSource="{Binding Steps}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="{x:Type vm:EditableMacroStep}">
@@ -83,7 +94,7 @@
                                     Margin="20,0,0,5">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="↓ Gap before this press:"
+                                        <TextBlock Text="↓ Gap before this step:"
                                                    FontSize="11"
                                                    FontWeight="SemiBold"
                                                    Foreground="{DynamicResource InfoTextBrush}"
@@ -115,7 +126,7 @@
                             </Border>
 
                             <!-- Step Card -->
-                            <Border Style="{StaticResource CardStyle}" Margin="0">
+                            <Border Style="{StaticResource CardStyle}" Margin="0" Padding="10">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="34"/>
@@ -144,10 +155,9 @@
                                     </StackPanel>
 
                                     <!-- Keyboard Button Editor -->
-                                    <StackPanel Grid.Column="3"
-                                                Orientation="Horizontal"
-                                                VerticalAlignment="Center"
-                                                Visibility="{Binding IsKeyboard, Converter={StaticResource BoolToVis}}">
+                                    <WrapPanel Grid.Column="3"
+                                               VerticalAlignment="Center"
+                                               Visibility="{Binding IsKeyboard, Converter={StaticResource BoolToVis}}">
                                         <Border Background="{DynamicResource KindKeyBgBrush}"
                                                 BorderBrush="{DynamicResource AccentBrush}"
                                                 BorderThickness="1"
@@ -166,47 +176,146 @@
                                                 CommandParameter="{Binding}"
                                                 Style="{StaticResource SecondaryButtonStyle}"
                                                 Padding="10,4"
-                                                FontSize="11"/>
-                                    </StackPanel>
+                                                FontSize="11"
+                                                Margin="0,0,12,0"/>
+                                        <TextBlock Text="Hold" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                        <TextBox Text="{Binding HoldDurationText, UpdateSourceTrigger=PropertyChanged}"
+                                                 PreviewTextInput="NumericOnly_PreviewTextInput"
+                                                 Width="54"
+                                                 MaxLength="6"
+                                                 Padding="6,3"/>
+                                        <TextBlock Text="ms" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                    </WrapPanel>
 
-                                    <!-- Mouse Button Editor -->
+                                    <!-- Mouse Action Editor -->
                                     <StackPanel Grid.Column="3"
-                                                Orientation="Horizontal"
                                                 VerticalAlignment="Center"
                                                 Visibility="{Binding IsMouse, Converter={StaticResource BoolToVis}}">
-                                        <ComboBox ItemsSource="{Binding AvailableMouseButtons}"
-                                                  SelectedItem="{Binding SelectedMouseButton}"
-                                                  DisplayMemberPath="DisplayName"
-                                                  Width="136"
-                                                  Height="30"
-                                                  Margin="0,0,10,0"/>
-                                        <TextBlock Text="X" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                        <TextBox Text="{Binding MouseXText, UpdateSourceTrigger=PropertyChanged}"
-                                                 PreviewTextInput="SignedNumericOnly_PreviewTextInput"
-                                                 Width="54"
-                                                 MaxLength="6"
-                                                 Padding="6,3"/>
-                                        <TextBlock Text="Y" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="8,0,4,0"/>
-                                        <TextBox Text="{Binding MouseYText, UpdateSourceTrigger=PropertyChanged}"
-                                                 PreviewTextInput="SignedNumericOnly_PreviewTextInput"
-                                                 Width="54"
-                                                 MaxLength="6"
-                                                 Padding="6,3"/>
+                                        <WrapPanel VerticalAlignment="Center" Margin="0,0,0,5">
+                                            <ComboBox ItemsSource="{Binding AvailableMouseActions}"
+                                                      SelectedItem="{Binding SelectedMouseAction}"
+                                                      DisplayMemberPath="DisplayName"
+                                                      Width="112"
+                                                      Height="28"
+                                                      Margin="0,0,8,0"/>
+                                            <ComboBox ItemsSource="{Binding AvailableMouseButtons}"
+                                                      SelectedItem="{Binding SelectedMouseButton}"
+                                                      DisplayMemberPath="DisplayName"
+                                                      Visibility="{Binding ShowMouseButton, Converter={StaticResource BoolToVis}}"
+                                                      Width="126"
+                                                      Height="28"
+                                                      Margin="0,0,8,0"/>
+                                            <ComboBox ItemsSource="{Binding AvailableScrollDirections}"
+                                                      SelectedItem="{Binding SelectedScrollDirection}"
+                                                      DisplayMemberPath="DisplayName"
+                                                      Visibility="{Binding ShowScrollControls, Converter={StaticResource BoolToVis}}"
+                                                      Width="110"
+                                                      Height="28"
+                                                      Margin="0,0,8,0"/>
+                                            <StackPanel Orientation="Horizontal"
+                                                        VerticalAlignment="Center"
+                                                        Visibility="{Binding ShowScrollControls, Converter={StaticResource BoolToVis}}"
+                                                        Margin="0,0,8,0">
+                                                <TextBlock Text="Notches" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                                <TextBox Text="{Binding ScrollNotchesText, UpdateSourceTrigger=PropertyChanged}"
+                                                         PreviewTextInput="NumericOnly_PreviewTextInput"
+                                                         Width="42"
+                                                         MaxLength="2"
+                                                         Padding="5,3"/>
+                                            </StackPanel>
+                                            <Border Visibility="{Binding ShowPathBadge, Converter={StaticResource BoolToVis}}"
+                                                    Background="{DynamicResource InfoBgBrush}"
+                                                    BorderBrush="{DynamicResource InfoBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="4"
+                                                    Padding="6,2"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding PathBadgeText}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource InfoTextBrush}"/>
+                                            </Border>
+                                        </WrapPanel>
+
+                                        <WrapPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding CoordPrefixLabel}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                            <TextBox Text="{Binding MouseXText, UpdateSourceTrigger=PropertyChanged}"
+                                                     PreviewTextInput="SignedNumericOnly_PreviewTextInput"
+                                                     Width="54"
+                                                     MaxLength="6"
+                                                     Padding="5,3"/>
+                                            <TextBlock Text="Y" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="6,0,4,0"/>
+                                            <TextBox Text="{Binding MouseYText, UpdateSourceTrigger=PropertyChanged}"
+                                                     PreviewTextInput="SignedNumericOnly_PreviewTextInput"
+                                                     Width="54"
+                                                     MaxLength="6"
+                                                     Padding="5,3"
+                                                     Margin="0,0,10,0"/>
+
+                                            <StackPanel Orientation="Horizontal"
+                                                        VerticalAlignment="Center"
+                                                        Visibility="{Binding ShowEndCoords, Converter={StaticResource BoolToVis}}"
+                                                        Margin="0,0,10,0">
+                                                <TextBlock Text="→ End X" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                                <TextBox Text="{Binding EndMouseXText, UpdateSourceTrigger=PropertyChanged}"
+                                                         PreviewTextInput="SignedNumericOnly_PreviewTextInput"
+                                                         Width="54"
+                                                         MaxLength="6"
+                                                         Padding="5,3"/>
+                                                <TextBlock Text="Y" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="6,0,4,0"/>
+                                                <TextBox Text="{Binding EndMouseYText, UpdateSourceTrigger=PropertyChanged}"
+                                                         PreviewTextInput="SignedNumericOnly_PreviewTextInput"
+                                                         Width="54"
+                                                         MaxLength="6"
+                                                         Padding="5,3"/>
+                                            </StackPanel>
+
+                                            <StackPanel Orientation="Horizontal"
+                                                        VerticalAlignment="Center"
+                                                        Visibility="{Binding ShowHoldEditor, Converter={StaticResource BoolToVis}}"
+                                                        Margin="0,0,8,0">
+                                                <TextBlock Text="Hold" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                                <TextBox Text="{Binding HoldDurationText, UpdateSourceTrigger=PropertyChanged}"
+                                                         PreviewTextInput="NumericOnly_PreviewTextInput"
+                                                         Width="50"
+                                                         MaxLength="6"
+                                                         Padding="5,3"/>
+                                                <TextBlock Text="ms" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="3,0,0,0"/>
+                                            </StackPanel>
+
+                                            <CheckBox IsChecked="{Binding IsWindowRelative}"
+                                                      Content="Win rel"
+                                                      FontSize="10"
+                                                      VerticalAlignment="Center"
+                                                      ToolTip="Treat coordinates as relative to the target window's top-left corner"/>
+                                        </WrapPanel>
                                     </StackPanel>
 
-                                    <!-- Hold Duration Pill -->
-                                    <Border Grid.Column="4"
-                                            Background="{DynamicResource RunningBgBrush}"
-                                            BorderBrush="{DynamicResource RunningBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="4"
-                                            Padding="8,3"
-                                            VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding HoldDurationLabel}"
-                                                   FontSize="10"
-                                                   FontWeight="Bold"
-                                                   Foreground="{DynamicResource RunningTextBrush}"/>
-                                    </Border>
+                                    <!-- Reorder & Delete Actions -->
+                                    <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                                        <Button Content="↑"
+                                                Command="{Binding DataContext.MoveStepUpCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}"
+                                                IsEnabled="{Binding CanMoveUp}"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                Padding="7,3"
+                                                FontSize="11"
+                                                Margin="0,0,4,0"
+                                                ToolTip="Move step up"/>
+                                        <Button Content="↓"
+                                                Command="{Binding DataContext.MoveStepDownCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}"
+                                                IsEnabled="{Binding CanMoveDown}"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                Padding="7,3"
+                                                FontSize="11"
+                                                Margin="0,0,4,0"
+                                                ToolTip="Move step down"/>
+                                        <Button Content="✕"
+                                                Command="{Binding DataContext.DeleteStepCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                Padding="7,3"
+                                                FontSize="11"
+                                                ToolTip="Delete step"/>
+                                    </StackPanel>
                                 </Grid>
                             </Border>
                         </StackPanel>
@@ -216,7 +325,7 @@
         </ScrollViewer>
 
         <!-- Footer -->
-        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
             <Button Content="Cancel"
                     IsCancel="True"
                     Style="{StaticResource SecondaryButtonStyle}"

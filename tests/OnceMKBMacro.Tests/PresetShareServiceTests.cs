@@ -194,4 +194,50 @@ public class PresetShareServiceTests
         TestAssert.Equal(MouseClickType.Hold, decoded.ReconstructedProfile.Configuration.Mouse.MouseClickType);
         TestAssert.True(decoded.ReconstructedProfile.Configuration.Favourites[0].HoldKey);
     }
+
+    public void ExportAndImport_PreservesAdvancedMouseMacroActionsAndSpeed()
+    {
+        var shareService = new PresetShareService();
+        var profile = new GameProfile
+        {
+            Id = "prof-adv-share",
+            Name = "Mouse Action Macro",
+            Configuration = new PresetConfiguration
+            {
+                Macro = new MacroPresetConfig
+                {
+                    MouseRecordMode = MouseRecordMode.ExactPath,
+                    MacroCoordinateMode = MacroCoordinateMode.WindowRelative,
+                    LastMacroPlaybackSpeed = 1.5,
+                    Macros =
+                    [
+                        new MacroDefinition
+                        {
+                            Id = "m-adv",
+                            Name = "ScrollPath",
+                            DefaultPlaybackSpeed = 2.0,
+                            CoordinateMode = MacroCoordinateMode.WindowRelative,
+                            Events =
+                            [
+                                MacroEvent.CreateMouseMove(15, 25, 0, isWindowRelative: true),
+                                MacroEvent.CreateMouseScroll(-120, false, 15, 25, 30, isWindowRelative: true)
+                            ]
+                        }
+                    ]
+                }
+            }
+        };
+
+        var encoded = shareService.ExportProfile(profile);
+        TestAssert.True(encoded.Succeeded, encoded.ErrorMessage ?? "Export failed.");
+
+        var decoded = shareService.ImportCode(encoded.FullCode);
+        TestAssert.True(decoded.Succeeded, decoded.ErrorMessage ?? "Import failed.");
+        var cfg = decoded.ReconstructedProfile!.Configuration.Macro;
+        TestAssert.Equal(MouseRecordMode.ExactPath, cfg.MouseRecordMode);
+        TestAssert.Equal(MacroCoordinateMode.WindowRelative, cfg.MacroCoordinateMode);
+        TestAssert.Equal(1.5, cfg.LastMacroPlaybackSpeed);
+        TestAssert.Equal(2, cfg.Macros[0].Events.Count);
+        TestAssert.Equal(2.0, cfg.Macros[0].DefaultPlaybackSpeed);
+    }
 }

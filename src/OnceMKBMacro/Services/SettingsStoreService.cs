@@ -121,8 +121,12 @@ public sealed class SettingsStoreService : ISettingsStoreService
                     LastSelectedMacroId = loaded.LastSelectedMacroId,
                     LastMacroPlaybackMode = loaded.LastMacroPlaybackMode,
                     LastMacroRepeatCount = loaded.LastMacroRepeatCount,
+                    LastMacroPlaybackSpeed = loaded.LastMacroPlaybackSpeed,
                     RecordMouseInMacros = loaded.RecordMouseInMacros,
-                    ReplayMouseAtRecordedPosition = loaded.ReplayMouseAtRecordedPosition
+                    ReplayMouseAtRecordedPosition = loaded.ReplayMouseAtRecordedPosition,
+                    MouseRecordMode = loaded.MouseRecordMode,
+                    MacroCoordinateMode = loaded.MacroCoordinateMode,
+                    RecordingCountdownEnabled = loaded.RecordingCountdownEnabled
                 },
                 Favourites = loaded.Favourites ?? new List<FavouriteItem>(),
                 Focus = new FocusPresetConfig
@@ -166,6 +170,59 @@ public sealed class SettingsStoreService : ISettingsStoreService
                 trigger);
         }
 
+        var recordToggleCleared = loaded.RecordToggleHotkeyExplicitlyCleared;
+        KeyBinding? recordToggle = null;
+        if (!recordToggleCleared)
+        {
+            recordToggle = IsValidKey(loaded.RecordToggleHotkey)
+                ? loaded.RecordToggleHotkey!
+                : defaults.RecordToggleHotkey!;
+
+            if (recordToggle.MatchesPhysicalKey(target) ||
+                recordToggle.MatchesPhysicalKey(trigger) ||
+                recordToggle.MatchesPhysicalKey(emergency))
+            {
+                recordToggle = PickNonConflictingHotkey(
+                    new[]
+                    {
+                        defaults.RecordToggleHotkey!,
+                        KeyBindingFactory.FromVirtualKey(0x7A), // F11
+                        KeyBindingFactory.FromVirtualKey(0x7B), // F12
+                        KeyBindingFactory.FromVirtualKey(0x78), // F9
+                        KeyBindingFactory.FromVirtualKey(0x13)  // Pause
+                    },
+                    target,
+                    trigger,
+                    emergency);
+            }
+        }
+
+        var recordPauseCleared = loaded.RecordPauseHotkeyExplicitlyCleared;
+        KeyBinding? recordPause = null;
+        if (!recordPauseCleared)
+        {
+            recordPause = IsValidKey(loaded.RecordPauseHotkey)
+                ? loaded.RecordPauseHotkey!
+                : defaults.RecordPauseHotkey!;
+
+            if (recordPause.MatchesPhysicalKey(trigger) ||
+                recordPause.MatchesPhysicalKey(emergency) ||
+                (recordToggle is not null && recordPause.MatchesPhysicalKey(recordToggle)))
+            {
+                recordPause = PickNonConflictingHotkey(
+                    new[]
+                    {
+                        defaults.RecordPauseHotkey!,
+                        KeyBindingFactory.FromVirtualKey(0x13), // Pause
+                        KeyBindingFactory.FromVirtualKey(0x7A), // F11
+                        KeyBindingFactory.FromVirtualKey(0x7B)  // F12
+                    },
+                    trigger,
+                    emergency,
+                    recordToggle);
+            }
+        }
+
         var sanitizedGeneral = SanitizePresetConfiguration(rawGeneral, target);
         var sanitizedPlatforms = SanitizePlatforms(loaded.Platforms);
         var validPlatformIds = sanitizedPlatforms.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
@@ -180,6 +237,10 @@ public sealed class SettingsStoreService : ISettingsStoreService
             SchemaVersion = 2,
             TriggerHotkey = trigger,
             EmergencyStopHotkey = emergency,
+            RecordToggleHotkey = recordToggle,
+            RecordPauseHotkey = recordPause,
+            RecordToggleHotkeyExplicitlyCleared = recordToggleCleared,
+            RecordPauseHotkeyExplicitlyCleared = recordPauseCleared,
             SoundOnToggle = loaded.SoundOnToggle,
             MinimizeToTray = loaded.MinimizeToTray,
             ActiveThemeId = activeThemeId,
@@ -228,6 +289,13 @@ public sealed class SettingsStoreService : ISettingsStoreService
                         ? m.DefaultPlaybackMode
                         : MacroPlaybackMode.Once,
                     DefaultRepeatCount = Math.Max(1, m.DefaultRepeatCount),
+                    DefaultPlaybackSpeed = MacroDefinition.ClampPlaybackSpeed(m.DefaultPlaybackSpeed),
+                    CoordinateMode = Enum.IsDefined(m.CoordinateMode)
+                        ? m.CoordinateMode
+                        : MacroCoordinateMode.ScreenAbsolute,
+                    ReferenceWindowProcessName = string.IsNullOrWhiteSpace(m.ReferenceWindowProcessName)
+                        ? null
+                        : m.ReferenceWindowProcessName.Trim(),
                     CreatedUtc = m.CreatedUtc == default ? DateTime.UtcNow : m.CreatedUtc
                 };
             })
@@ -267,6 +335,9 @@ public sealed class SettingsStoreService : ISettingsStoreService
                     ? f.MacroPlaybackMode
                     : null,
                 MacroRepeatCount = f.MacroRepeatCount.HasValue ? Math.Max(1, f.MacroRepeatCount.Value) : null,
+                MacroPlaybackSpeed = f.MacroPlaybackSpeed.HasValue
+                    ? MacroDefinition.ClampPlaybackSpeed(f.MacroPlaybackSpeed.Value)
+                    : null,
                 MacroSummary = f.MacroSummary,
                 CustomTriggerHotkey = IsValidKey(f.CustomTriggerHotkey) ? f.CustomTriggerHotkey : null
             })
@@ -310,8 +381,16 @@ public sealed class SettingsStoreService : ISettingsStoreService
                     ? rawMacro.LastMacroPlaybackMode
                     : MacroPlaybackMode.Once,
                 LastMacroRepeatCount = Math.Max(1, rawMacro.LastMacroRepeatCount),
+                LastMacroPlaybackSpeed = MacroDefinition.ClampPlaybackSpeed(rawMacro.LastMacroPlaybackSpeed),
                 RecordMouseInMacros = rawMacro.RecordMouseInMacros,
-                ReplayMouseAtRecordedPosition = rawMacro.ReplayMouseAtRecordedPosition
+                ReplayMouseAtRecordedPosition = rawMacro.ReplayMouseAtRecordedPosition,
+                MouseRecordMode = Enum.IsDefined(rawMacro.MouseRecordMode)
+                    ? rawMacro.MouseRecordMode
+                    : MouseRecordMode.ActionsOnly,
+                MacroCoordinateMode = Enum.IsDefined(rawMacro.MacroCoordinateMode)
+                    ? rawMacro.MacroCoordinateMode
+                    : MacroCoordinateMode.ScreenAbsolute,
+                RecordingCountdownEnabled = rawMacro.RecordingCountdownEnabled
             },
             Favourites = favourites,
             Focus = new FocusPresetConfig
@@ -542,14 +621,22 @@ public sealed class SettingsStoreService : ISettingsStoreService
 
     private static bool IsValidMacroEvent(MacroEvent? ev)
     {
-        if (ev is null)
+        if (ev is null || !Enum.IsDefined(ev.Action))
         {
             return false;
         }
 
-        return ev.InputKind == MacroInputKind.Mouse
-            ? ev.MouseButton.HasValue && Enum.IsDefined(ev.MouseButton.Value)
-            : IsValidKey(ev.Key);
+        if (ev.InputKind == MacroInputKind.Mouse)
+        {
+            return ev.Action switch
+            {
+                MacroKeyAction.Move => true,
+                MacroKeyAction.ScrollVertical or MacroKeyAction.ScrollHorizontal => ev.ScrollDelta != 0,
+                _ => ev.MouseButton.HasValue && Enum.IsDefined(ev.MouseButton.Value)
+            };
+        }
+
+        return ev.Action is MacroKeyAction.Down or MacroKeyAction.Up && IsValidKey(ev.Key);
     }
 
     private static bool IsValidFavourite(FavouriteItem f, HashSet<string> validMacroIds)
@@ -569,12 +656,11 @@ public sealed class SettingsStoreService : ISettingsStoreService
 
     private static KeyBinding PickNonConflictingHotkey(
         IEnumerable<KeyBinding> candidates,
-        KeyBinding existingA,
-        KeyBinding existingB)
+        params KeyBinding?[] existing)
     {
         foreach (var candidate in candidates)
         {
-            if (!candidate.MatchesPhysicalKey(existingA) && !candidate.MatchesPhysicalKey(existingB))
+            if (existing.All(k => k is null || !candidate.MatchesPhysicalKey(k)))
             {
                 return candidate;
             }

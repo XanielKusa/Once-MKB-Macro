@@ -2,6 +2,21 @@
 
 All notable changes to **Once MKB Macro** are documented here and synced with [GitHub Releases](https://github.com/XanielKusa/Once-MKB-Macro/releases) for the in-app Changelog viewer.
 
+## v0.4.0 — 2026-12-30
+
+### Added
+- **Mouse Action Recorder (`Actions Only` & `Exact Path` Modes):** Expanded the Macros recorder to capture cursor movement trajectories, left/right/middle/side clicks, double-clicks, click-and-drag gestures, and vertical/horizontal scroll wheel events with exact `Stopwatch` timing. Includes a toggle between **Actions Only** (clicks, drags, and scrolls with zero `WM_MOUSEMOVE` overhead) and **Exact Path** (smartly throttled cursor path sampling by distance and interval to prevent bloated macro files).
+- **Screen-Absolute & Window-Relative Coordinates:** Added a **Screen | Window Relative** coordinate mode toggle in the Macros panel, paired with multi-monitor virtual-desktop `SendInput` (`MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK`) positioning for mixed-DPI and negative-origin multi-monitor setups, plus live window-bounds anchoring and offsetting for window-relative macros.
+- **Pause / Resume Recording, Optional 3s Countdown & Global Recording Hotkeys:** Added **Pause / Resume** recording (excluding paused duration and cleanly closing held inputs), an optional **3s countdown** toggle, and rebindable/clearable **Start / Stop Macro Recording** (default `F10`) and **Pause / Resume Recording** (default `F7`, active only while recording) global hotkeys under **Settings → Global Hotkeys**, while keeping `F6` (Start/Stop Trigger) and `F8` (Global Emergency Stop) unchanged.
+- **Upgraded Floating Recording Overlay:** Enhanced the high-contrast top-center recording control bar and screen border with live state transitions (**RECORDING** in red, **PAUSED** / **STARTING IN N…** in amber), active mode badge (`Actions` / `Exact Path`, `Win Rel`), live hotkey hints, and clickable **Pause / Resume** and **Stop** buttons (excluded from recorded clicks).
+- **Upgraded Macro Step Editor (Add, Reorder, Delete & Full Mouse Actions):** Enhanced `Edit Macro` and the sequence inspector to recognize and round-trip **Key Press**, **Click**, **Double-Click**, **Drag** (start/end coordinates and intermediate path), **Move / Path** (grouped waypoints), and **Scroll** (direction + notches) steps, with **`+ Key` / `+ Click` / `+ Drag` / `+ Move` / `+ Scroll`** insertion, **Reorder (`↑` / `↓`)**, **Delete (`✕`)**, editable hold duration, and `Win rel` toggles.
+- **Configurable Macro Playback Speed (`0.25×`–`4×`):** Added quick speed presets (`0.5×`, `1×`, `1.5×`, `2×`) and custom multiplier input in the Macros panel, persisted per macro, per favourite, and inside `OMKB1:` share codes.
+- **Expanded Automated Test Suite:** Grew from 89 to 99 passing zero-dependency tests covering Exact Path throttling, Actions Only & Window-Relative recording, Pause/Resume timing exclusion, Move/Drag/Scroll/Window-Relative playback, Playback Speed scaling, multi-monitor virtual-desktop coordinate math, advanced step editor round-trips, settings/share persistence, and recording hotkeys.
+
+### Changed
+- **Smart Cursor Positioning on Playback:** Macros containing explicit cursor paths, drags, scrolls, or window-relative actions automatically position the cursor during replay while keeping existing legacy click-only macros backward-compatible.
+- **Backward-Compatible Schema & Settings Sanitization:** Extended `MacroEvent`, `MacroDefinition`, `MacroPresetConfig`, `FavouriteItem`, and `SharedPresetPayload` with optional defaults so existing `settings.json` files and `OMKB1:` share codes remain fully compatible.
+
 ## v0.3.0 — 2026-12-30
 
 ### Added

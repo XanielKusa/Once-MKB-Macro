@@ -39,11 +39,17 @@ public class MainViewModelTests
         public event Action? StateChanged;
         public event Action<int, long>? ProgressChanged;
         public bool IsRecording { get; private set; }
+        public bool IsPaused { get; private set; }
         public int RecordedEventCount => 0;
-        public void StartRecording() { IsRecording = true; StateChanged?.Invoke(); ProgressChanged?.Invoke(0, 0); }
+        public void StartRecording() => StartRecording(new MacroRecordingOptions());
+        public void StartRecording(MacroRecordingOptions options) { IsRecording = true; IsPaused = false; StateChanged?.Invoke(); ProgressChanged?.Invoke(0, 0); }
+        public void PauseRecording() { if (IsRecording) { IsPaused = true; StateChanged?.Invoke(); } }
+        public void ResumeRecording() { if (IsRecording) { IsPaused = false; StateChanged?.Invoke(); } }
         public void RecordPhysicalKey(KeyBinding key, bool isKeyDown, long timestampTicks) { }
         public void RecordPhysicalMouse(MouseButtonKind button, bool isDown, int x, int y, long timestampTicks) { }
-        public IReadOnlyList<MacroEvent> StopRecording() { IsRecording = false; StateChanged?.Invoke(); return Array.Empty<MacroEvent>(); }
+        public void RecordPhysicalMouseMove(int x, int y, long timestampTicks) { }
+        public void RecordPhysicalMouseWheel(int delta, bool isHorizontal, int x, int y, long timestampTicks) { }
+        public IReadOnlyList<MacroEvent> StopRecording() { IsRecording = false; IsPaused = false; StateChanged?.Invoke(); return Array.Empty<MacroEvent>(); }
     }
 
     private sealed class DummyMacroPlayback : IMacroPlaybackService
@@ -64,11 +70,14 @@ public class MainViewModelTests
         private Action<KeyBinding>? _captureCallback;
         public event Action? TriggerPressed;
         public event Action? EmergencyStopPressed;
+        public event Action? RecordTogglePressed;
+        public event Action? RecordPausePressed;
         public event Action<KeyBinding>? CustomHotkeyPressed;
         public event Action<KeyBinding, bool, long>? PhysicalKeyEvent { add { } remove { } }
         public List<KeyBinding> RegisteredCustomHotkeys { get; } = new();
         public void Install() { }
         public void UpdateHotkeys(KeyBinding triggerHotkey, KeyBinding emergencyStopHotkey) { }
+        public void UpdateRecordingHotkeys(KeyBinding? recordToggleHotkey, KeyBinding? recordPauseHotkey) { }
         public void UpdateCustomHotkeys(IEnumerable<KeyBinding> customHotkeys)
         {
             RegisteredCustomHotkeys.Clear();
@@ -84,6 +93,8 @@ public class MainViewModelTests
         }
         public void SimulateTrigger() => TriggerPressed?.Invoke();
         public void SimulateEmergencyStop() => EmergencyStopPressed?.Invoke();
+        public void SimulateRecordToggle() => RecordTogglePressed?.Invoke();
+        public void SimulateRecordPause() => RecordPausePressed?.Invoke();
         public void SimulateCustomHotkey(KeyBinding key) => CustomHotkeyPressed?.Invoke(key);
         public void SetRecordingActive(bool isRecording) { }
         public void Dispose() { }
@@ -92,7 +103,10 @@ public class MainViewModelTests
     private sealed class DummyMouseHook : IGlobalMouseHookService
     {
         public event Action<MouseButtonKind, bool, int, int, long>? PhysicalMouseEvent { add { } remove { } }
+        public event Action<int, int, long>? PhysicalMouseMoveEvent { add { } remove { } }
+        public event Action<int, bool, int, int, long>? PhysicalMouseWheelEvent { add { } remove { } }
         public void SetRecordingActive(bool isRecording) { }
+        public void SetTrackMouseMove(bool trackMove) { }
         public void StartPositionPick(Action<int, int> onPicked) { }
         public void CancelPositionPick() { }
         public void Dispose() { }
@@ -102,6 +116,8 @@ public class MainViewModelTests
     {
         public IReadOnlyList<WindowInfo> GetOpenWindows() => Array.Empty<WindowInfo>();
         public bool IsTargetWindowFocused(WindowInfo? target) => true;
+        public WindowBounds? GetWindowBounds(WindowInfo? target) => null;
+        public WindowBounds? GetForegroundWindowBounds(out string? processName) { processName = null; return null; }
     }
 
     private sealed class DummySoundFeedback : ISoundFeedbackService
@@ -687,6 +703,68 @@ public class MainViewModelTests
             var reloaded = store.Load();
             TestAssert.NotNull(reloaded.General!.Favourites[0].CustomTriggerHotkey);
             TestAssert.Equal("F7", reloaded.General.Favourites[0].CustomTriggerHotkey!.DisplayName);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    public void RecordingHotkeysPauseResumeAndPlaybackSpeed_WorkAndPersist()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"OnceMKBMacro_RecUx_{Guid.NewGuid():N}");
+        var settingsPath = Path.Combine(tempDir, "settings.json");
+        var iconDir = Path.Combine(tempDir, "icons");
+
+        try
+        {
+            var store = new SettingsStoreService(settingsPath);
+            var hook = new DummyKeyboardHook();
+
+            using (var vm = new MainViewModel(
+                Dispatcher.CurrentDispatcher,
+                new DummySpamEngine(),
+                new DummyMouseSpamEngine(),
+                new DummyMacroRecorder(),
+                new DummyMacroPlayback(),
+                hook,
+                new DummyMouseHook(),
+                new DummyWindowFocus(),
+                new DummySoundFeedback(),
+                store,
+                new FakeAppDetection(),
+                new IconService(iconDir),
+                new ProfileManagerService(),
+                new PresetShareService()))
+            {
+                hook.SimulateRecordToggle();
+                TestAssert.True(vm.IsRecording);
+                TestAssert.False(vm.IsRecordingPaused);
+
+                hook.SimulateRecordPause();
+                TestAssert.True(vm.IsRecordingPaused);
+                TestAssert.Equal("PAUSED", vm.StatusLabel);
+
+                hook.SimulateRecordPause();
+                TestAssert.False(vm.IsRecordingPaused);
+
+                hook.SimulateRecordToggle();
+                TestAssert.False(vm.IsRecording);
+
+                vm.SetPlaybackSpeedCommand.Execute("2");
+                TestAssert.Equal(2.0, vm.MacroPlaybackSpeed);
+                TestAssert.True(vm.IsSpeedDouble);
+                vm.MouseRecordMode = MouseRecordMode.ExactPath;
+                vm.MacroCoordinateMode = MacroCoordinateMode.WindowRelative;
+            }
+
+            var reloaded = store.Load();
+            TestAssert.Equal(2.0, reloaded.General!.Macro.LastMacroPlaybackSpeed);
+            TestAssert.Equal(MouseRecordMode.ExactPath, reloaded.General.Macro.MouseRecordMode);
+            TestAssert.Equal(MacroCoordinateMode.WindowRelative, reloaded.General.Macro.MacroCoordinateMode);
         }
         finally
         {

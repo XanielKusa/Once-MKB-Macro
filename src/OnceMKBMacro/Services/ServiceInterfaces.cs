@@ -2,12 +2,15 @@ using OnceMKBMacro.Models;
 
 namespace OnceMKBMacro.Services;
 
+public readonly record struct WindowBounds(int Left, int Top, int Width, int Height);
+
 public interface IInputSenderService
 {
     void SendKeyDown(KeyBinding key);
     void SendKeyUp(KeyBinding key);
     void SendMouseDown(MouseButtonKind button);
     void SendMouseUp(MouseButtonKind button);
+    void SendMouseWheel(int delta, bool isHorizontal = false);
     void MoveCursor(int x, int y);
     void ReleaseAllHeldKeys();
 }
@@ -16,6 +19,8 @@ public interface IWindowFocusService
 {
     IReadOnlyList<WindowInfo> GetOpenWindows();
     bool IsTargetWindowFocused(WindowInfo? target);
+    WindowBounds? GetWindowBounds(WindowInfo? target);
+    WindowBounds? GetForegroundWindowBounds(out string? processName);
 }
 
 public interface ISoundFeedbackService
@@ -29,11 +34,14 @@ public interface IGlobalKeyboardHookService : IDisposable
 {
     event Action? TriggerPressed;
     event Action? EmergencyStopPressed;
+    event Action? RecordTogglePressed;
+    event Action? RecordPausePressed;
     event Action<KeyBinding>? CustomHotkeyPressed;
     event Action<KeyBinding, bool, long>? PhysicalKeyEvent;
 
     void Install();
     void UpdateHotkeys(KeyBinding triggerHotkey, KeyBinding emergencyStopHotkey);
+    void UpdateRecordingHotkeys(KeyBinding? recordToggleHotkey, KeyBinding? recordPauseHotkey);
     void UpdateCustomHotkeys(IEnumerable<KeyBinding> customHotkeys);
     void StartCapture(Action<KeyBinding> onCaptured);
     void CancelCapture();
@@ -43,8 +51,11 @@ public interface IGlobalKeyboardHookService : IDisposable
 public interface IGlobalMouseHookService : IDisposable
 {
     event Action<MouseButtonKind, bool, int, int, long>? PhysicalMouseEvent;
+    event Action<int, int, long>? PhysicalMouseMoveEvent;
+    event Action<int, bool, int, int, long>? PhysicalMouseWheelEvent;
 
     void SetRecordingActive(bool isRecording);
+    void SetTrackMouseMove(bool trackMove);
     void StartPositionPick(Action<int, int> onPicked);
     void CancelPositionPick();
 }
@@ -83,11 +94,17 @@ public interface IMacroRecorderService
     event Action<int, long>? ProgressChanged;
 
     bool IsRecording { get; }
+    bool IsPaused { get; }
     int RecordedEventCount { get; }
 
     void StartRecording();
+    void StartRecording(MacroRecordingOptions options);
+    void PauseRecording();
+    void ResumeRecording();
     void RecordPhysicalKey(KeyBinding key, bool isKeyDown, long timestampTicks);
     void RecordPhysicalMouse(MouseButtonKind button, bool isDown, int x, int y, long timestampTicks);
+    void RecordPhysicalMouseMove(int x, int y, long timestampTicks);
+    void RecordPhysicalMouseWheel(int delta, bool isHorizontal, int x, int y, long timestampTicks);
     IReadOnlyList<MacroEvent> StopRecording();
 }
 

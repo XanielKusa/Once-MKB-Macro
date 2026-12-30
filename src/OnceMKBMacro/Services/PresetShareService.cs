@@ -83,8 +83,11 @@ public sealed class PresetShareService : IPresetShareService
             Favourites = clonedConfig.Favourites.Take(MaxFavourites).ToList(),
             LastMacroPlaybackMode = clonedConfig.Macro.LastMacroPlaybackMode,
             LastMacroRepeatCount = clonedConfig.Macro.LastMacroRepeatCount,
+            LastMacroPlaybackSpeed = MacroDefinition.ClampPlaybackSpeed(clonedConfig.Macro.LastMacroPlaybackSpeed),
             RecordMouseInMacros = clonedConfig.Macro.RecordMouseInMacros,
             ReplayMouseAtRecordedPosition = clonedConfig.Macro.ReplayMouseAtRecordedPosition,
+            MouseRecordMode = clonedConfig.Macro.MouseRecordMode,
+            MacroCoordinateMode = clonedConfig.Macro.MacroCoordinateMode,
             EmbeddedIconPngBase64 = iconBase64
         };
 
@@ -326,8 +329,11 @@ public sealed class PresetShareService : IPresetShareService
                 LastSelectedMacroId = payload.Macros?.FirstOrDefault()?.Id,
                 LastMacroPlaybackMode = payload.LastMacroPlaybackMode,
                 LastMacroRepeatCount = payload.LastMacroRepeatCount,
+                LastMacroPlaybackSpeed = MacroDefinition.ClampPlaybackSpeed(payload.LastMacroPlaybackSpeed),
                 RecordMouseInMacros = payload.RecordMouseInMacros,
-                ReplayMouseAtRecordedPosition = payload.ReplayMouseAtRecordedPosition
+                ReplayMouseAtRecordedPosition = payload.ReplayMouseAtRecordedPosition,
+                MouseRecordMode = payload.MouseRecordMode,
+                MacroCoordinateMode = payload.MacroCoordinateMode
             },
             Favourites = payload.Favourites ?? new List<FavouriteItem>(),
             Focus = FocusPresetConfig.CreateDefault()

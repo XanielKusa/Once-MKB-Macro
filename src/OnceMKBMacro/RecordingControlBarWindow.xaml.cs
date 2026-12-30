@@ -14,6 +14,7 @@ public partial class RecordingControlBarWindow : Window
     private Drawing.Rectangle _targetBounds;
 
     public event Action? StopRequested;
+    public event Action? PauseResumeRequested;
 
     public RecordingControlBarWindow()
     {
@@ -61,6 +62,11 @@ public partial class RecordingControlBarWindow : Window
         var barWidth = ActualWidth > 0 ? ActualWidth : 400;
         Left = screenLeft + ((screenWidth - barWidth) / 2.0);
         Top = screenTop + 8;
+    }
+
+    private void PauseResumeButton_Click(object sender, RoutedEventArgs e)
+    {
+        PauseResumeRequested?.Invoke();
     }
 
     private void StopButton_Click(object sender, RoutedEventArgs e)

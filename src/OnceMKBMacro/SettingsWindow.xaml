@@ -180,6 +180,86 @@
 
                         <Separator Margin="0,2,0,10"/>
 
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                <TextBlock Text="Start / Stop Macro Recording" FontSize="13" FontWeight="SemiBold"/>
+                                <TextBlock Text="Global hotkey to start or stop recording from any window"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource SecondaryTextBrush}"/>
+                            </StackPanel>
+
+                            <Border Grid.Column="1" Style="{StaticResource KeycapBadgeStyle}" Margin="0,0,10,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding RecordToggleHotkeyDisplay}" FontWeight="Bold" HorizontalAlignment="Center"/>
+                            </Border>
+
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="Cancel"
+                                        Command="{Binding CancelCaptureCommand}"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Visibility="{Binding IsCapturingRecordToggle, Converter={StaticResource BoolToVis}}"
+                                        Margin="0,0,6,0"/>
+                                <Button Content="{Binding RebindRecordToggleButtonText}"
+                                        Command="{Binding StartCaptureRecordToggleCommand}"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        MinWidth="76"/>
+                                <Button Content="Clear"
+                                        Command="{Binding ClearRecordToggleHotkeyCommand}"
+                                        Visibility="{Binding HasRecordToggleHotkey, Converter={StaticResource BoolToVis}}"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Padding="8,5"
+                                        Margin="6,0,0,0"
+                                        ToolTip="Disable Start / Stop Recording hotkey"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <Separator Margin="0,2,0,10"/>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                <TextBlock Text="Pause / Resume Recording" FontSize="13" FontWeight="SemiBold"/>
+                                <TextBlock Text="Active only while recording; ignored during normal play"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource SecondaryTextBrush}"/>
+                            </StackPanel>
+
+                            <Border Grid.Column="1" Style="{StaticResource KeycapBadgeStyle}" Margin="0,0,10,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding RecordPauseHotkeyDisplay}" FontWeight="Bold" HorizontalAlignment="Center"/>
+                            </Border>
+
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="Cancel"
+                                        Command="{Binding CancelCaptureCommand}"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Visibility="{Binding IsCapturingRecordPause, Converter={StaticResource BoolToVis}}"
+                                        Margin="0,0,6,0"/>
+                                <Button Content="{Binding RebindRecordPauseButtonText}"
+                                        Command="{Binding StartCaptureRecordPauseCommand}"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        MinWidth="76"/>
+                                <Button Content="Clear"
+                                        Command="{Binding ClearRecordPauseHotkeyCommand}"
+                                        Visibility="{Binding HasRecordPauseHotkey, Converter={StaticResource BoolToVis}}"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Padding="8,5"
+                                        Margin="6,0,0,0"
+                                        ToolTip="Disable Pause / Resume Recording hotkey"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <Separator Margin="0,10,0,10"/>
+
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>

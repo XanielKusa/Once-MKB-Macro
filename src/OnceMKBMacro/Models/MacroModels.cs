@@ -13,7 +13,22 @@ public enum MacroInputKind
 public enum MacroKeyAction
 {
     Down,
-    Up
+    Up,
+    Move,
+    ScrollVertical,
+    ScrollHorizontal
+}
+
+public enum MouseRecordMode
+{
+    ActionsOnly,
+    ExactPath
+}
+
+public enum MacroCoordinateMode
+{
+    ScreenAbsolute,
+    WindowRelative
 }
 
 public enum MacroPlaybackMode
@@ -24,7 +39,7 @@ public enum MacroPlaybackMode
 }
 
 /// <summary>
-/// A single recorded keyboard or mouse press/release event with its delay from the previous event.
+/// A single recorded keyboard or mouse event with its delay from the previous event.
 /// </summary>
 public sealed record MacroEvent
 {
@@ -33,6 +48,8 @@ public sealed record MacroEvent
     public MouseButtonKind? MouseButton { get; init; }
     public int MouseX { get; init; }
     public int MouseY { get; init; }
+    public int ScrollDelta { get; init; }
+    public bool IsWindowRelative { get; init; }
     public MacroKeyAction Action { get; init; }
     public long DelayFromPreviousMs { get; init; }
 
@@ -53,26 +70,76 @@ public sealed record MacroEvent
         MacroKeyAction action,
         int x,
         int y,
-        long delayFromPreviousMs) => new()
+        long delayFromPreviousMs,
+        bool isWindowRelative = false) => new()
         {
             InputKind = MacroInputKind.Mouse,
             MouseButton = button,
             MouseX = x,
             MouseY = y,
+            IsWindowRelative = isWindowRelative,
             Action = action,
+            DelayFromPreviousMs = delayFromPreviousMs
+        };
+
+    public static MacroEvent CreateMouseMove(
+        int x,
+        int y,
+        long delayFromPreviousMs,
+        bool isWindowRelative = false) => new()
+        {
+            InputKind = MacroInputKind.Mouse,
+            MouseX = x,
+            MouseY = y,
+            IsWindowRelative = isWindowRelative,
+            Action = MacroKeyAction.Move,
+            DelayFromPreviousMs = delayFromPreviousMs
+        };
+
+    public static MacroEvent CreateMouseScroll(
+        int scrollDelta,
+        bool isHorizontal,
+        int x,
+        int y,
+        long delayFromPreviousMs,
+        bool isWindowRelative = false) => new()
+        {
+            InputKind = MacroInputKind.Mouse,
+            MouseX = x,
+            MouseY = y,
+            ScrollDelta = scrollDelta,
+            IsWindowRelative = isWindowRelative,
+            Action = isHorizontal ? MacroKeyAction.ScrollHorizontal : MacroKeyAction.ScrollVertical,
             DelayFromPreviousMs = delayFromPreviousMs
         };
 }
 
 /// <summary>
-/// A named keyboard/mouse macro containing recorded press and release events.
+/// Options controlling how a macro recording session captures mouse movements and coordinates.
+/// </summary>
+public sealed record MacroRecordingOptions(
+    MouseRecordMode MouseRecordMode = MouseRecordMode.ActionsOnly,
+    MacroCoordinateMode CoordinateMode = MacroCoordinateMode.ScreenAbsolute,
+    int MoveMinDistancePx = 8,
+    int MoveMinIntervalMs = 20,
+    int MaxRecordedEvents = 4000,
+    Func<(int X, int Y), (int X, int Y, bool IsRelative)>? CoordinateTransformer = null);
+
+/// <summary>
+/// A named keyboard/mouse macro containing recorded press, release, move, and scroll events.
 /// </summary>
 public sealed class MacroDefinition : INotifyPropertyChanged
 {
+    public const double MinPlaybackSpeed = 0.25;
+    public const double MaxPlaybackSpeed = 4.0;
+
     private string _name = string.Empty;
     private List<MacroEvent> _events = new();
     private MacroPlaybackMode _defaultPlaybackMode = MacroPlaybackMode.Once;
     private int _defaultRepeatCount = 3;
+    private double _defaultPlaybackSpeed = 1.0;
+    private MacroCoordinateMode _coordinateMode = MacroCoordinateMode.ScreenAbsolute;
+    private string? _referenceWindowProcessName;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -94,6 +161,7 @@ public sealed class MacroDefinition : INotifyPropertyChanged
                 OnPropertyChanged(nameof(EventCount));
                 OnPropertyChanged(nameof(KeyPressCount));
                 OnPropertyChanged(nameof(TotalDurationMs));
+                OnPropertyChanged(nameof(HasMousePathOrScroll));
                 OnPropertyChanged(nameof(Summary));
             }
         }
@@ -111,6 +179,24 @@ public sealed class MacroDefinition : INotifyPropertyChanged
         set => SetField(ref _defaultRepeatCount, value);
     }
 
+    public double DefaultPlaybackSpeed
+    {
+        get => _defaultPlaybackSpeed;
+        set => SetField(ref _defaultPlaybackSpeed, ClampPlaybackSpeed(value));
+    }
+
+    public MacroCoordinateMode CoordinateMode
+    {
+        get => _coordinateMode;
+        set => SetField(ref _coordinateMode, value);
+    }
+
+    public string? ReferenceWindowProcessName
+    {
+        get => _referenceWindowProcessName;
+        set => SetField(ref _referenceWindowProcessName, value);
+    }
+
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
 
     [JsonIgnore]
@@ -123,20 +209,63 @@ public sealed class MacroDefinition : INotifyPropertyChanged
     public long TotalDurationMs => _events.Sum(e => Math.Max(0, e.DelayFromPreviousMs));
 
     [JsonIgnore]
+    public bool HasMousePathOrScroll => _events.Any(e =>
+        e.InputKind == MacroInputKind.Mouse &&
+        e.Action is MacroKeyAction.Move or MacroKeyAction.ScrollVertical or MacroKeyAction.ScrollHorizontal);
+
+    [JsonIgnore]
     public string Summary
     {
         get
         {
             var presses = KeyPressCount;
             var mouseClicks = _events.Count(e => e.InputKind == MacroInputKind.Mouse && e.Action == MacroKeyAction.Down);
-            var label = mouseClicks > 0 && presses > mouseClicks
-                ? $"{presses} inputs"
-                : mouseClicks > 0
-                    ? (mouseClicks == 1 ? "1 click" : $"{mouseClicks} clicks")
-                    : (presses == 1 ? "1 press" : $"{presses} presses");
+            var scrolls = _events.Count(e => e.InputKind == MacroInputKind.Mouse && e.Action is MacroKeyAction.ScrollVertical or MacroKeyAction.ScrollHorizontal);
+            var moves = _events.Count(e => e.InputKind == MacroInputKind.Mouse && e.Action == MacroKeyAction.Move);
+
+            string label;
+            if (moves > 0)
+            {
+                var actionTotal = presses + scrolls;
+                if (actionTotal == 0)
+                {
+                    label = moves == 1 ? "1 move" : $"path ({moves} pts)";
+                }
+                else
+                {
+                    label = actionTotal == 1 ? "1 action (path)" : $"{actionTotal} actions (path)";
+                }
+            }
+            else if (scrolls > 0 && presses == 0)
+            {
+                label = scrolls == 1 ? "1 scroll" : $"{scrolls} scrolls";
+            }
+            else if (scrolls > 0)
+            {
+                var total = presses + scrolls;
+                label = total == 1 ? "1 action" : $"{total} actions";
+            }
+            else
+            {
+                label = mouseClicks > 0 && presses > mouseClicks
+                    ? $"{presses} inputs"
+                    : mouseClicks > 0
+                        ? (mouseClicks == 1 ? "1 click" : $"{mouseClicks} clicks")
+                        : (presses == 1 ? "1 press" : $"{presses} presses");
+            }
 
             return $"{label} • {FormatDuration(TotalDurationMs)}";
         }
+    }
+
+    public static double ClampPlaybackSpeed(double speed)
+    {
+        if (double.IsNaN(speed) || double.IsInfinity(speed) || speed <= 0)
+        {
+            return 1.0;
+        }
+
+        return Math.Clamp(Math.Round(speed, 2), MinPlaybackSpeed, MaxPlaybackSpeed);
     }
 
     public static string FormatDuration(long totalMs)
@@ -182,4 +311,5 @@ public sealed record MacroPlaybackConfig(
     int RepeatCount,
     bool OnlyWhenWindowFocused,
     WindowInfo? TargetWindow,
-    bool ReplayMousePositions = false);
+    bool ReplayMousePositions = false,
+    double PlaybackSpeed = 1.0);

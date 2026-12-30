@@ -33,6 +33,10 @@ public sealed class AppSettings
     // Global Hotkeys & Shared Options
     public KeyBinding? TriggerHotkey { get; set; }
     public KeyBinding? EmergencyStopHotkey { get; set; }
+    public KeyBinding? RecordToggleHotkey { get; set; }
+    public KeyBinding? RecordPauseHotkey { get; set; }
+    public bool RecordToggleHotkeyExplicitlyCleared { get; set; }
+    public bool RecordPauseHotkeyExplicitlyCleared { get; set; }
     public bool OnlyWhenWindowFocused { get; set; }
     public string? LastTargetWindowProcessName { get; set; }
     public bool SoundOnToggle { get; set; } = true;
@@ -48,8 +52,12 @@ public sealed class AppSettings
     public string? LastSelectedMacroId { get; set; }
     public MacroPlaybackMode LastMacroPlaybackMode { get; set; } = MacroPlaybackMode.Once;
     public int LastMacroRepeatCount { get; set; } = 3;
+    public double LastMacroPlaybackSpeed { get; set; } = 1.0;
     public bool RecordMouseInMacros { get; set; } = true;
     public bool ReplayMouseAtRecordedPosition { get; set; }
+    public MouseRecordMode MouseRecordMode { get; set; } = MouseRecordMode.ActionsOnly;
+    public MacroCoordinateMode MacroCoordinateMode { get; set; } = MacroCoordinateMode.ScreenAbsolute;
+    public bool RecordingCountdownEnabled { get; set; }
 
     // Schema v2: Structured General preset + Focused Apps platforms, reusable game profiles, and associations
     public PresetConfiguration? General { get; set; }
@@ -95,8 +103,12 @@ public sealed class AppSettings
                 LastSelectedMacroId = LastSelectedMacroId,
                 LastMacroPlaybackMode = LastMacroPlaybackMode,
                 LastMacroRepeatCount = LastMacroRepeatCount,
+                LastMacroPlaybackSpeed = LastMacroPlaybackSpeed,
                 RecordMouseInMacros = RecordMouseInMacros,
-                ReplayMouseAtRecordedPosition = ReplayMouseAtRecordedPosition
+                ReplayMouseAtRecordedPosition = ReplayMouseAtRecordedPosition,
+                MouseRecordMode = MouseRecordMode,
+                MacroCoordinateMode = MacroCoordinateMode,
+                RecordingCountdownEnabled = RecordingCountdownEnabled
             },
             Favourites = Favourites?.ToList() ?? new List<FavouriteItem>(),
             Focus = new FocusPresetConfig
@@ -136,8 +148,12 @@ public sealed class AppSettings
         LastSelectedMacroId = cloned.Macro.LastSelectedMacroId;
         LastMacroPlaybackMode = cloned.Macro.LastMacroPlaybackMode;
         LastMacroRepeatCount = cloned.Macro.LastMacroRepeatCount;
+        LastMacroPlaybackSpeed = cloned.Macro.LastMacroPlaybackSpeed;
         RecordMouseInMacros = cloned.Macro.RecordMouseInMacros;
         ReplayMouseAtRecordedPosition = cloned.Macro.ReplayMouseAtRecordedPosition;
+        MouseRecordMode = cloned.Macro.MouseRecordMode;
+        MacroCoordinateMode = cloned.Macro.MacroCoordinateMode;
+        RecordingCountdownEnabled = cloned.Macro.RecordingCountdownEnabled;
 
         Favourites = cloned.Favourites;
         OnlyWhenWindowFocused = cloned.Focus.OnlyWhenWindowFocused;
@@ -166,6 +182,10 @@ public sealed class AppSettings
         MouseFixedY = 0,
         TriggerHotkey = KeyBindingFactory.DefaultTriggerHotkey,
         EmergencyStopHotkey = KeyBindingFactory.DefaultEmergencyStopHotkey,
+        RecordToggleHotkey = KeyBindingFactory.DefaultRecordToggleHotkey,
+        RecordPauseHotkey = KeyBindingFactory.DefaultRecordPauseHotkey,
+        RecordToggleHotkeyExplicitlyCleared = false,
+        RecordPauseHotkeyExplicitlyCleared = false,
         OnlyWhenWindowFocused = false,
         LastTargetWindowProcessName = null,
         SoundOnToggle = true,
@@ -177,8 +197,12 @@ public sealed class AppSettings
         LastSelectedMacroId = null,
         LastMacroPlaybackMode = MacroPlaybackMode.Once,
         LastMacroRepeatCount = 3,
+        LastMacroPlaybackSpeed = 1.0,
         RecordMouseInMacros = true,
         ReplayMouseAtRecordedPosition = false,
+        MouseRecordMode = MouseRecordMode.ActionsOnly,
+        MacroCoordinateMode = MacroCoordinateMode.ScreenAbsolute,
+        RecordingCountdownEnabled = false,
         Platforms = new List<PlatformDefinition>(),
         Profiles = new List<GameProfile>(),
         PlatformAssociations = new List<ProfilePlatformAssociation>()

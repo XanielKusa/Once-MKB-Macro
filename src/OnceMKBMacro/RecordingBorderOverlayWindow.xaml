@@ -12,11 +12,13 @@
         IsHitTestVisible="False"
         ResizeMode="NoResize">
 
-    <Border BorderBrush="#EF4444"
+    <Border x:Name="OuterBorder"
+            BorderBrush="#EF4444"
             BorderThickness="4"
             Background="Transparent"
             IsHitTestVisible="False">
-        <Border BorderBrush="#66EF4444"
+        <Border x:Name="InnerBorder"
+                BorderBrush="#66EF4444"
                 BorderThickness="1"
                 Background="Transparent"
                 IsHitTestVisible="False"/>

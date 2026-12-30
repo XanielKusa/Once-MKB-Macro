@@ -109,7 +109,18 @@ var tests = new (string Name, Func<Task> Run)[]
     ("Theme.BuildAiPromptContainsAllTokensAndNoForbiddenNames", () => { new ThemeTests().BuildAiThemePrompt_IncludesAllTokensAndZeroForbiddenNames(); return Task.CompletedTask; }),
     ("Theme.ParseAiResponseFormatsAndFallbacks", () => { new ThemeTests().ParseAiThemeResponse_SupportsMultipleFormatsFallbacksAndRejectsEmpty(); return Task.CompletedTask; }),
     ("Theme.SettingsStoreRoundTripsAndSanitizes", () => { new ThemeTests().SettingsStoreService_RoundTripsAndSanitizesCustomThemes(); return Task.CompletedTask; }),
-    ("Theme.MainViewModelLifecycleAndPersistence", () => { new ThemeTests().MainViewModel_SwitchesSavesEditsDeletesAndPersistsThemes(); return Task.CompletedTask; })
+    ("Theme.MainViewModelLifecycleAndPersistence", () => { new ThemeTests().MainViewModel_SwitchesSavesEditsDeletesAndPersistsThemes(); return Task.CompletedTask; }),
+
+    ("MacroRecorder.ExactPathThrottlesMovesCapturesScrollsAndDrags", () => { new MacroRecorderServiceTests().ExactPathMode_ThrottlesMovesAndCapturesScrollsAndDrags(); return Task.CompletedTask; }),
+    ("MacroRecorder.ActionsOnlyIgnoresMovesAndSupportsWindowRelative", () => { new MacroRecorderServiceTests().ActionsOnlyMode_IgnoresCursorMovesButCapturesScrollAndWindowRelative(); return Task.CompletedTask; }),
+    ("MacroRecorder.PauseResumeExcludesPausedDuration", () => { new MacroRecorderServiceTests().PauseAndResume_ExcludesPausedDurationAndIgnoresInputsWhilePaused(); return Task.CompletedTask; }),
+    ("MacroPlayback.MoveDragScrollAndWindowRelativeDispatch", () => new MacroPlaybackServiceTests().PlaybackMoveDragScrollAndWindowRelative_DispatchesAccurately()),
+    ("MacroPlayback.PlaybackSpeedScalesDuration", () => new MacroPlaybackServiceTests().PlaybackSpeed_ScalesMacroDuration()),
+    ("InputSender.VirtualDesktopAbsoluteHandlesNegativeOrigin", () => { new MacroPlaybackServiceTests().VirtualDesktopAbsolute_HandlesNegativeMultiMonitorOrigin(); return Task.CompletedTask; }),
+    ("MacroStepEditor.AdvancedMouseStepsRoundTrip", () => { new MacroStepEditorServiceTests().AdvancedMouseSteps_ExtractAndRebuildDoubleClickDragMovePathAndScroll(); return Task.CompletedTask; }),
+    ("SettingsStoreService.RoundTripsAdvancedMouseActionsSpeedAndHotkeys", () => { new SettingsStoreServiceTests().SaveAndLoad_RoundTripsAdvancedMouseActionsSpeedAndRecordingHotkeys(); return Task.CompletedTask; }),
+    ("PresetShare.PreservesAdvancedMouseMacroActionsAndSpeed", () => { new PresetShareServiceTests().ExportAndImport_PreservesAdvancedMouseMacroActionsAndSpeed(); return Task.CompletedTask; }),
+    ("MainViewModel.RecordingHotkeysPauseResumeAndSpeed", () => { new MainViewModelTests().RecordingHotkeysPauseResumeAndPlaybackSpeed_WorkAndPersist(); return Task.CompletedTask; })
 };
 
 var passed = 0;

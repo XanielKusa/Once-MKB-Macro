@@ -11,7 +11,8 @@ public static class PresetDetailFormatter
     public static SelectedPresetDetails BuildDetails(
         FavouriteItem item,
         MacroDefinition? linkedMacro = null,
-        bool replayMousePositions = false)
+        bool replayMousePositions = false,
+        double? playbackSpeedOverride = null)
     {
         ArgumentNullException.ThrowIfNull(item);
 
@@ -25,7 +26,8 @@ public static class PresetDetailFormatter
                 linkedMacro,
                 item.MacroPlaybackMode ?? linkedMacro?.DefaultPlaybackMode ?? MacroPlaybackMode.Once,
                 item.MacroRepeatCount ?? linkedMacro?.DefaultRepeatCount ?? 1,
-                replayMousePositions),
+                replayMousePositions,
+                playbackSpeedOverride ?? item.MacroPlaybackSpeed ?? linkedMacro?.DefaultPlaybackSpeed ?? 1.0),
             _ => BuildKeyOnlyDetails(item)
         };
 
@@ -46,15 +48,22 @@ public static class PresetDetailFormatter
         MacroDefinition? macro,
         MacroPlaybackMode mode,
         int repeatCount,
-        bool replayMousePositions)
+        bool replayMousePositions,
+        double playbackSpeed = 1.0)
     {
         var safeRepeat = Math.Max(1, repeatCount);
+        var safeSpeed = MacroDefinition.ClampPlaybackSpeed(playbackSpeed);
         var modeBadge = mode switch
         {
             MacroPlaybackMode.RepeatCount => $"REPEAT {safeRepeat}×",
             MacroPlaybackMode.LoopUntilStopped => "LOOP UNTIL STOPPED",
             _ => "PLAY ONCE"
         };
+
+        if (Math.Abs(safeSpeed - 1.0) > 0.001)
+        {
+            modeBadge = $"{modeBadge} • {safeSpeed:0.##}×";
+        }
 
         if (macro is null || macro.Events.Count == 0)
         {
@@ -106,11 +115,34 @@ public static class PresetDetailFormatter
         }
 
         var hasMouseClicks = steps.Any(s => s.IsMouse);
-        var extraInfo = hasMouseClicks
-            ? (replayMousePositions
+        var hasPathOrScroll = macro.HasMousePathOrScroll;
+        var hasWindowRelative = macro.Events.Any(e => e.IsWindowRelative);
+        var extraParts = new List<string>();
+        if (hasPathOrScroll)
+        {
+            extraParts.Add("Cursor path / scroll replay automatically");
+        }
+        else if (hasMouseClicks)
+        {
+            extraParts.Add(replayMousePositions
                 ? "Mouse clicks replay at recorded screen coordinates"
-                : "Mouse clicks replay at current cursor position")
-            : null;
+                : "Mouse clicks replay at current cursor position");
+        }
+
+        if (hasWindowRelative)
+        {
+            extraParts.Add(string.IsNullOrWhiteSpace(macro.ReferenceWindowProcessName)
+                ? "Window-relative coords"
+                : $"Relative to {macro.ReferenceWindowProcessName}");
+        }
+
+        if (Math.Abs(safeSpeed - 1.0) > 0.001)
+        {
+            var scaledMs = (long)Math.Round(macro.TotalDurationMs / safeSpeed);
+            extraParts.Add($"Scaled duration: {MacroDefinition.FormatDuration(scaledMs)} ({safeSpeed:0.##}×)");
+        }
+
+        var extraInfo = extraParts.Count > 0 ? string.Join(" • ", extraParts) : null;
 
         var primaryLabel = steps.Count == 1
             ? steps[0].InputLabel
@@ -136,106 +168,99 @@ public static class PresetDetailFormatter
             return Array.Empty<PresetInputStep>();
         }
 
-        var rawSteps = new List<RawStep>();
-        long timelineMs = 0;
+        var extracted = MacroStepEditorService.ExtractEditableSteps(events);
+        var results = new List<PresetInputStep>(extracted.Count);
 
-        foreach (var ev in events)
+        for (var i = 0; i < extracted.Count; i++)
         {
-            timelineMs += Math.Max(0, ev.DelayFromPreviousMs);
+            var step = extracted[i];
+            var kind = step.EffectiveStepKind;
+            var isMouse = step.InputKind == MacroInputKind.Mouse;
+            var buttonName = MouseButtonLabels.GetDisplayName(step.MouseButton ?? MouseButtonKind.Left);
+            var relSuffix = step.IsWindowRelative ? " rel" : string.Empty;
 
-            if (ev.Action == MacroKeyAction.Down)
+            string label;
+            string? positionText;
+            string holdLabel;
+
+            switch (kind)
             {
-                var isMouse = ev.InputKind == MacroInputKind.Mouse;
-                var label = isMouse
-                    ? MouseButtonLabels.GetDisplayName(ev.MouseButton ?? MouseButtonKind.Left)
-                    : (ev.Key?.DisplayName ?? "?");
-                var posText = isMouse ? $"({ev.MouseX}, {ev.MouseY})" : null;
+                case MacroStepKind.MouseDoubleClick:
+                    label = $"{buttonName} (2×)";
+                    positionText = $"({step.MouseX}, {step.MouseY}){relSuffix}";
+                    holdLabel = $"Dbl {FormatCompactMs(step.HoldDurationMs)}";
+                    break;
 
-                rawSteps.Add(new RawStep
+                case MacroStepKind.MouseDrag:
+                    label = $"{buttonName.Replace(" Click", "")} Drag";
+                    positionText = $"({step.MouseX}, {step.MouseY}) → ({step.EndMouseX ?? step.MouseX}, {step.EndMouseY ?? step.MouseY}){relSuffix}";
+                    holdLabel = step.PathWaypoints is { Count: > 0 }
+                        ? $"Drag {FormatCompactMs(step.HoldDurationMs)} ({step.PathWaypoints.Count} pts)"
+                        : $"Drag {FormatCompactMs(step.HoldDurationMs)}";
+                    break;
+
+                case MacroStepKind.MouseScroll:
                 {
-                    InputKind = ev.InputKind,
-                    Key = ev.Key,
-                    MouseButton = ev.MouseButton,
-                    Label = label,
-                    IsMouse = isMouse,
-                    PositionText = posText,
-                    StartMs = timelineMs,
-                    EndMs = null
-                });
-            }
-            else if (ev.Action == MacroKeyAction.Up)
-            {
-                // Pair with the earliest still-open matching press event.
-                for (var i = 0; i < rawSteps.Count; i++)
-                {
-                    var candidate = rawSteps[i];
-                    if (candidate.EndMs.HasValue)
-                    {
-                        continue;
-                    }
-
-                    var matches = ev.InputKind == MacroInputKind.Mouse
-                        ? candidate.InputKind == MacroInputKind.Mouse && candidate.MouseButton == ev.MouseButton
-                        : candidate.InputKind == MacroInputKind.Keyboard &&
-                          candidate.Key is not null &&
-                          candidate.Key.MatchesPhysicalKey(ev.Key);
-
-                    if (matches)
-                    {
-                        candidate.EndMs = timelineMs;
-                        break;
-                    }
+                    var dir = step.IsHorizontalScroll
+                        ? (step.ScrollDelta >= 0 ? "Scroll Right" : "Scroll Left")
+                        : (step.ScrollDelta >= 0 ? "Scroll Up" : "Scroll Down");
+                    var notches = Math.Max(1, Math.Abs(step.ScrollDelta) / MacroStepEditorService.DefaultWheelNotchDelta);
+                    label = dir;
+                    positionText = $"({step.MouseX}, {step.MouseY}){relSuffix}";
+                    holdLabel = notches == 1 ? "1 notch" : $"{notches} notches";
+                    break;
                 }
+
+                case MacroStepKind.MouseMove:
+                {
+                    var ptCount = step.PathWaypoints?.Count ?? 1;
+                    label = ptCount > 1 ? $"Move Path ({ptCount} pts)" : "Move Cursor";
+                    positionText = $"→ ({step.MouseX}, {step.MouseY}){relSuffix}";
+                    holdLabel = ptCount > 1 ? $"Path {FormatCompactMs(step.HoldDurationMs)}" : "Instant";
+                    break;
+                }
+
+                case MacroStepKind.MouseClick:
+                    label = buttonName;
+                    positionText = $"({step.MouseX}, {step.MouseY}){relSuffix}";
+                    holdLabel = $"Held {FormatCompactMs(step.HoldDurationMs)}";
+                    break;
+
+                default:
+                    label = step.Key?.DisplayName ?? "?";
+                    positionText = null;
+                    holdLabel = $"Held {FormatCompactMs(step.HoldDurationMs)}";
+                    break;
             }
-        }
-
-        var finalTimelineMs = timelineMs;
-        var results = new List<PresetInputStep>(rawSteps.Count);
-
-        for (var i = 0; i < rawSteps.Count; i++)
-        {
-            var current = rawSteps[i];
-            var effectiveEndMs = current.EndMs ?? finalTimelineMs;
-            var holdMs = Math.Max(0, effectiveEndMs - current.StartMs);
-            var holdLabel = current.EndMs.HasValue
-                ? $"Held {FormatCompactMs(holdMs)}"
-                : $"Held ~{FormatCompactMs(holdMs)}";
 
             long? gapBeforeMs = null;
             string? gapLabel = null;
 
             if (i == 0)
             {
-                if (current.StartMs > 0)
+                if (step.GapBeforeMs > 0)
                 {
-                    gapBeforeMs = current.StartMs;
-                    gapLabel = $"Start delay: {FormatCompactMs(current.StartMs)}";
+                    gapBeforeMs = step.GapBeforeMs;
+                    gapLabel = $"Start delay: {FormatCompactMs(step.GapBeforeMs)}";
                 }
+            }
+            else if (step.PreserveOverlap)
+            {
+                gapBeforeMs = -1;
+                gapLabel = $"Overlap (+{FormatCompactMs(step.OverlapOffsetFromPrevStartMs)} after prev press)";
             }
             else
             {
-                var prev = rawSteps[i - 1];
-                var prevEndMs = prev.EndMs ?? prev.StartMs;
-                var diff = current.StartMs - prevEndMs;
-                gapBeforeMs = diff;
-
-                if (diff < 0)
-                {
-                    var sincePrevDown = Math.Max(0, current.StartMs - prev.StartMs);
-                    gapLabel = $"Overlap (+{FormatCompactMs(sincePrevDown)} after prev press)";
-                }
-                else
-                {
-                    gapLabel = $"Gap: {FormatCompactMs(diff)}";
-                }
+                gapBeforeMs = step.GapBeforeMs;
+                gapLabel = $"Gap: {FormatCompactMs(step.GapBeforeMs)}";
             }
 
             results.Add(new PresetInputStep(
                 StepNumber: i + 1,
-                InputLabel: current.Label,
-                IsMouse: current.IsMouse,
-                PositionText: current.PositionText,
-                HoldDurationMs: holdMs,
+                InputLabel: label,
+                IsMouse: isMouse,
+                PositionText: positionText,
+                HoldDurationMs: step.HoldDurationMs,
                 HoldDurationLabel: holdLabel,
                 GapBeforeMs: gapBeforeMs,
                 GapLabel: gapLabel));
@@ -384,17 +409,5 @@ public static class PresetDetailFormatter
         return ts.Milliseconds > 0
             ? $"{ts.Seconds}.{ts.Milliseconds:D3} s"
             : $"{ts.Seconds} s";
-    }
-
-    private sealed class RawStep
-    {
-        public MacroInputKind InputKind { get; init; }
-        public KeyBinding? Key { get; init; }
-        public MouseButtonKind? MouseButton { get; init; }
-        public string Label { get; init; } = string.Empty;
-        public bool IsMouse { get; init; }
-        public string? PositionText { get; init; }
-        public long StartMs { get; init; }
-        public long? EndMs { get; set; }
     }
 }

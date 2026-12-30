@@ -7,7 +7,9 @@ public enum KeyAssignmentRole
     TargetKey,
     TriggerHotkey,
     EmergencyStopHotkey,
-    PresetTriggerHotkey
+    PresetTriggerHotkey,
+    RecordToggleHotkey,
+    RecordPauseHotkey
 }
 
 /// <summary>
@@ -51,6 +53,43 @@ public static class KeyConflictValidator
         if (targetKey is not null && candidate.MatchesPhysicalKey(targetKey))
         {
             return (false, $"Preset Start/Stop trigger cannot be the same as the spammed key ({targetKey.DisplayName}).");
+        }
+
+        return (true, null);
+    }
+
+    public static (bool IsValid, string? ErrorMessage) ValidateRecordingHotkey(
+        KeyAssignmentRole role,
+        KeyBinding candidate,
+        KeyBinding targetKey,
+        KeyBinding triggerHotkey,
+        KeyBinding emergencyStop,
+        KeyBinding? otherRecordingHotkey)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+
+        var label = role == KeyAssignmentRole.RecordPauseHotkey
+            ? "Pause / Resume Recording hotkey"
+            : "Start / Stop Recording hotkey";
+
+        if (candidate.MatchesPhysicalKey(emergencyStop))
+        {
+            return (false, $"{label} cannot be the same as the Global Emergency Stop hotkey ({emergencyStop.DisplayName}).");
+        }
+
+        if (candidate.MatchesPhysicalKey(triggerHotkey))
+        {
+            return (false, $"{label} cannot be the same as the Start/Stop Trigger hotkey ({triggerHotkey.DisplayName}).");
+        }
+
+        if (role == KeyAssignmentRole.RecordToggleHotkey && candidate.MatchesPhysicalKey(targetKey))
+        {
+            return (false, $"{label} cannot be the same as the target key ({targetKey.DisplayName}).");
+        }
+
+        if (otherRecordingHotkey is not null && candidate.MatchesPhysicalKey(otherRecordingHotkey))
+        {
+            return (false, $"{label} cannot be the same as the other recording hotkey ({otherRecordingHotkey.DisplayName}).");
         }
 
         return (true, null);

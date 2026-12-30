@@ -21,6 +21,7 @@ public sealed class FavouriteItem : INotifyPropertyChanged
     private string _name = string.Empty;
     private MacroPlaybackMode? _macroPlaybackMode;
     private int? _macroRepeatCount;
+    private double? _macroPlaybackSpeed;
     private string? _macroSummary;
     private KeyBinding? _customTriggerHotkey;
     private string _triggerBadgeText = "F6";
@@ -81,6 +82,19 @@ public sealed class FavouriteItem : INotifyPropertyChanged
         set
         {
             if (SetField(ref _macroRepeatCount, value))
+            {
+                OnPropertyChanged(nameof(Summary));
+            }
+        }
+    }
+
+    public double? MacroPlaybackSpeed
+    {
+        get => _macroPlaybackSpeed;
+        set
+        {
+            var normalized = value.HasValue ? MacroDefinition.ClampPlaybackSpeed(value.Value) : (double?)null;
+            if (SetField(ref _macroPlaybackSpeed, normalized))
             {
                 OnPropertyChanged(nameof(Summary));
             }
@@ -218,9 +232,13 @@ public sealed class FavouriteItem : INotifyPropertyChanged
             _ => "Play once"
         };
 
+        var speedPart = MacroPlaybackSpeed.HasValue && Math.Abs(MacroPlaybackSpeed.Value - 1.0) > 0.001
+            ? $" • {MacroPlaybackSpeed.Value:0.##}x"
+            : string.Empty;
+
         return string.IsNullOrWhiteSpace(MacroSummary)
-            ? modeText
-            : $"{modeText} • {MacroSummary}";
+            ? $"{modeText}{speedPart}"
+            : $"{modeText}{speedPart} • {MacroSummary}";
     }
 
     private static string FormatCompactDuration(int totalMs)

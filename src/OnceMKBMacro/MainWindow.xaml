@@ -1206,14 +1206,72 @@
                             <TextBlock Text="RECORD MACRO" FontSize="11" FontWeight="Bold"
                                        Foreground="{DynamicResource SecondaryTextBrush}"
                                        VerticalAlignment="Center"/>
-                            <CheckBox IsChecked="{Binding RecordMouseInMacros}"
-                                      Content="Include mouse clicks"
-                                      HorizontalAlignment="Right"
-                                      FontSize="11"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <CheckBox IsChecked="{Binding RecordingCountdownEnabled}"
+                                          Content="3s countdown"
+                                          FontSize="11"
+                                          Margin="0,0,12,0"
+                                          ToolTip="Wait 3 seconds before capturing actions so you can focus the target window"/>
+                                <CheckBox IsChecked="{Binding RecordMouseInMacros}"
+                                          Content="Include mouse actions"
+                                          FontSize="11"/>
+                            </StackPanel>
                         </DockPanel>
+
+                        <!-- Mouse Capture Mode & Coordinate Mode -->
+                        <Border Background="{DynamicResource SubtleBgBrush}"
+                                BorderBrush="{DynamicResource CardBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="10,7"
+                                Margin="0,0,0,10"
+                                IsEnabled="{Binding RecordMouseInMacros}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="MOUSE CAPTURE MODE" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton GroupName="MouseRecMode"
+                                                     Content="Actions Only"
+                                                     IsChecked="{Binding IsMouseActionsOnly}"
+                                                     FontSize="11"
+                                                     Margin="0,0,12,0"
+                                                     ToolTip="Record only clicks, double-clicks, drags, and scroll wheel events"/>
+                                        <RadioButton GroupName="MouseRecMode"
+                                                     Content="Exact Path"
+                                                     IsChecked="{Binding IsMouseExactPath}"
+                                                     FontSize="11"
+                                                     ToolTip="Also capture cursor movement trajectory (smartly throttled to keep macros compact)"/>
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="COORDINATES" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton GroupName="MacroCoordMode"
+                                                     Content="Screen"
+                                                     IsChecked="{Binding IsCoordScreenAbsolute}"
+                                                     FontSize="11"
+                                                     Margin="0,0,12,0"
+                                                     ToolTip="Screen-absolute physical pixel coordinates across all monitors"/>
+                                        <RadioButton GroupName="MacroCoordMode"
+                                                     Content="Window Relative"
+                                                     IsChecked="{Binding IsCoordWindowRelative}"
+                                                     FontSize="11"
+                                                     ToolTip="Coordinates relative to the target window's top-left corner"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
 
                         <Grid>
                             <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="12"/>
                                 <ColumnDefinition Width="*"/>
@@ -1254,7 +1312,18 @@
                                 </Button.Style>
                             </Button>
 
-                            <TextBlock Grid.Column="2"
+                            <Button Grid.Column="1"
+                                    Command="{Binding TogglePauseRecordingCommand}"
+                                    Content="{Binding PauseResumeButtonText}"
+                                    Visibility="{Binding CanPauseRecording, Converter={StaticResource BoolToVis}}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    MinWidth="76"
+                                    Height="34"
+                                    Margin="8,0,0,0"
+                                    Focusable="False"
+                                    ToolTip="Pause or resume recording without ending the macro"/>
+
+                            <TextBlock Grid.Column="3"
                                        Text="{Binding RecordingStatusText}"
                                        FontSize="12"
                                        Foreground="{DynamicResource SecondaryTextBrush}"
@@ -1327,9 +1396,76 @@
                         </StackPanel>
 
                         <CheckBox IsChecked="{Binding ReplayMouseAtRecordedPosition}"
-                                  Content="Move cursor to recorded mouse click coordinates"
+                                  Content="Move cursor to recorded mouse click coordinates (paths &amp; drags always move)"
                                   FontSize="12"
                                   Margin="0,0,0,10"/>
+
+                        <!-- Playback Speed Selector -->
+                        <DockPanel Margin="0,0,0,10">
+                            <TextBlock Text="PLAYBACK SPEED"
+                                       FontSize="10"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource SecondaryTextBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,10,0"/>
+
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="0.5×" Command="{Binding SetPlaybackSpeedCommand}" CommandParameter="0.5" Padding="9,3" FontSize="11" Margin="0,0,5,0">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsSpeedHalf}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource OnAccentTextBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                                <Button Content="1×" Command="{Binding SetPlaybackSpeedCommand}" CommandParameter="1" Padding="9,3" FontSize="11" Margin="0,0,5,0">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsSpeedNormal}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource OnAccentTextBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                                <Button Content="1.5×" Command="{Binding SetPlaybackSpeedCommand}" CommandParameter="1.5" Padding="9,3" FontSize="11" Margin="0,0,5,0">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsSpeedOneHalf}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource OnAccentTextBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                                <Button Content="2×" Command="{Binding SetPlaybackSpeedCommand}" CommandParameter="2" Padding="9,3" FontSize="11" Margin="0,0,10,0">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsSpeedDouble}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource OnAccentTextBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                                <TextBox Text="{Binding MacroPlaybackSpeedText, UpdateSourceTrigger=PropertyChanged}"
+                                         Width="46"
+                                         MaxLength="4"
+                                         Padding="5,3"
+                                         ToolTip="Custom speed multiplier (0.25 to 4.0)"/>
+                                <TextBlock Text="×" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="3,0,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
 
                         <Separator Margin="0,0,0,10"/>
 

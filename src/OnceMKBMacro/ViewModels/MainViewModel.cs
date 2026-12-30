@@ -100,6 +100,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     // Hotkeys & Shared Options
     private KeyBinding _triggerHotkey;
     private KeyBinding _emergencyStopHotkey;
+    private KeyBinding? _recordToggleHotkey;
+    private KeyBinding? _recordPauseHotkey;
+    private bool _recordToggleHotkeyExplicitlyCleared;
+    private bool _recordPauseHotkeyExplicitlyCleared;
     private KeyAssignmentRole? _activeCaptureRole;
     private bool _onlyWhenWindowFocused;
     private WindowInfo? _selectedWindow;
@@ -129,8 +133,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private string _renameMacroName = string.Empty;
     private MacroPlaybackMode _selectedPlaybackMode = MacroPlaybackMode.Once;
     private string _macroRepeatCountText = "3";
+    private double _macroPlaybackSpeed = 1.0;
+    private string _macroPlaybackSpeedText = "1";
     private bool _recordMouseInMacros = true;
     private bool _replayMouseAtRecordedPosition;
+    private MouseRecordMode _mouseRecordMode = MouseRecordMode.ActionsOnly;
+    private MacroCoordinateMode _macroCoordinateMode = MacroCoordinateMode.ScreenAbsolute;
+    private bool _recordingCountdownEnabled;
+    private int _recordingCountdownSeconds;
+    private bool _isRecordingCountdownActive;
+    private string? _recordingReferenceWindowProcessName;
+    private readonly DispatcherTimer _recordingCountdownTimer;
     private int _playbackIteration;
     private int? _playbackTotalIterations;
 
@@ -151,6 +164,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public event Action<FavouriteItem>? EditFavouriteRequested;
     public event Action? RecordingStarted;
     public event Action? RecordingStopped;
+    public event Action? RecordingOverlayStateChanged;
     public event Action<MacroDefinition>? EditSavedMacroRequested;
     public event Action<string, IReadOnlyList<MacroEvent>>? EditDraftMacroRequested;
 
@@ -190,6 +204,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _targetKey = KeyBindingFactory.DefaultTargetKey;
         _triggerHotkey = KeyBindingFactory.DefaultTriggerHotkey;
         _emergencyStopHotkey = KeyBindingFactory.DefaultEmergencyStopHotkey;
+        _recordToggleHotkey = KeyBindingFactory.DefaultRecordToggleHotkey;
+        _recordPauseHotkey = KeyBindingFactory.DefaultRecordPauseHotkey;
         _selectedMouseButtonOption = MouseButtonLabels.All[0];
 
         OpenWindows = new ObservableCollection<WindowInfo>();
@@ -205,6 +221,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             Interval = TimeSpan.FromMilliseconds(250)
         };
         _saveDebounceTimer.Tick += OnSaveDebounceTick;
+
+        _recordingCountdownTimer = new DispatcherTimer(DispatcherPriority.Normal, _dispatcher)
+        {
+            Interval = TimeSpan.FromSeconds(1)
+        };
+        _recordingCountdownTimer.Tick += OnRecordingCountdownTick;
 
         SelectGeneralSectionCommand = new RelayCommand(() => SwitchSection(AppSection.General));
         SelectFocusedAppsSectionCommand = new RelayCommand(() => SwitchSection(AppSection.FocusedApps));
@@ -235,6 +257,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         StartCaptureTargetKeyCommand = new RelayCommand(() => BeginCapture(KeyAssignmentRole.TargetKey));
         StartCaptureTriggerCommand = new RelayCommand(() => BeginCapture(KeyAssignmentRole.TriggerHotkey));
         StartCaptureEmergencyStopCommand = new RelayCommand(() => BeginCapture(KeyAssignmentRole.EmergencyStopHotkey));
+        StartCaptureRecordToggleCommand = new RelayCommand(() => BeginCapture(KeyAssignmentRole.RecordToggleHotkey));
+        StartCaptureRecordPauseCommand = new RelayCommand(() => BeginCapture(KeyAssignmentRole.RecordPauseHotkey));
+        ClearRecordToggleHotkeyCommand = new RelayCommand(ClearRecordToggleHotkey);
+        ClearRecordPauseHotkeyCommand = new RelayCommand(ClearRecordPauseHotkey);
         StartCapturePresetTriggerCommand = new RelayCommand(() => BeginCapture(KeyAssignmentRole.PresetTriggerHotkey));
         ResetPresetTriggerCommand = new RelayCommand(ResetPresetTriggerHotkey);
         CancelCaptureCommand = new RelayCommand(CancelCapture);
@@ -262,6 +288,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         OpenSettingsFolderCommand = new RelayCommand(OpenSettingsFolder);
 
         ToggleRecordCommand = new RelayCommand(ToggleRecord);
+        TogglePauseRecordingCommand = new RelayCommand(TogglePauseRecording);
+        SetPlaybackSpeedCommand = new RelayCommand<string>(ApplyPlaybackSpeedPreset);
         SaveRecordedMacroCommand = new RelayCommand(SaveRecordedMacro);
         DiscardRecordedDraftCommand = new RelayCommand(DiscardRecordedDraft);
         EditRecordedDraftCommand = new RelayCommand(() =>
@@ -298,13 +326,18 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         _keyboardHook.TriggerPressed += OnTriggerHotkeyPressed;
         _keyboardHook.EmergencyStopPressed += OnEmergencyStopHotkeyPressed;
+        _keyboardHook.RecordTogglePressed += OnRecordToggleHotkeyPressed;
+        _keyboardHook.RecordPausePressed += OnRecordPauseHotkeyPressed;
         _keyboardHook.CustomHotkeyPressed += OnCustomHotkeyPressed;
         _keyboardHook.PhysicalKeyEvent += OnPhysicalKeyEvent;
         _keyboardHook.UpdateHotkeys(_triggerHotkey, _emergencyStopHotkey);
+        _keyboardHook.UpdateRecordingHotkeys(_recordToggleHotkey, _recordPauseHotkey);
         SyncCustomHotkeysToHook();
         _keyboardHook.Install();
 
         _mouseHook.PhysicalMouseEvent += OnPhysicalMouseEvent;
+        _mouseHook.PhysicalMouseMoveEvent += OnPhysicalMouseMoveEvent;
+        _mouseHook.PhysicalMouseWheelEvent += OnPhysicalMouseWheelEvent;
 
         _applicationDetection.ForegroundAppChanged += OnForegroundAppChanged;
         _applicationDetection.Start();
@@ -351,6 +384,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public RelayCommand StartCaptureTargetKeyCommand { get; }
     public RelayCommand StartCaptureTriggerCommand { get; }
     public RelayCommand StartCaptureEmergencyStopCommand { get; }
+    public RelayCommand StartCaptureRecordToggleCommand { get; }
+    public RelayCommand StartCaptureRecordPauseCommand { get; }
+    public RelayCommand ClearRecordToggleHotkeyCommand { get; }
+    public RelayCommand ClearRecordPauseHotkeyCommand { get; }
     public RelayCommand StartCapturePresetTriggerCommand { get; }
     public RelayCommand ResetPresetTriggerCommand { get; }
     public RelayCommand CancelCaptureCommand { get; }
@@ -373,6 +410,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public RelayCommand OpenSettingsFolderCommand { get; }
 
     public RelayCommand ToggleRecordCommand { get; }
+    public RelayCommand TogglePauseRecordingCommand { get; }
+    public RelayCommand<string> SetPlaybackSpeedCommand { get; }
     public RelayCommand SaveRecordedMacroCommand { get; }
     public RelayCommand DiscardRecordedDraftCommand { get; }
     public RelayCommand EditRecordedDraftCommand { get; }
@@ -982,15 +1021,54 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public string EmergencyStopHotkeyDisplay => _emergencyStopHotkey.DisplayName;
 
+    public KeyBinding? RecordToggleHotkey
+    {
+        get => _recordToggleHotkey;
+        private set
+        {
+            if (SetField(ref _recordToggleHotkey, value))
+            {
+                OnPropertyChanged(nameof(RecordToggleHotkeyDisplay));
+                OnPropertyChanged(nameof(HasRecordToggleHotkey));
+                OnPropertyChanged(nameof(RecordingOverlayHotkeyHint));
+                OnPropertyChanged(nameof(RecordingStatusText));
+            }
+        }
+    }
+
+    public string RecordToggleHotkeyDisplay => _recordToggleHotkey?.DisplayName ?? "None";
+    public bool HasRecordToggleHotkey => _recordToggleHotkey is not null;
+
+    public KeyBinding? RecordPauseHotkey
+    {
+        get => _recordPauseHotkey;
+        private set
+        {
+            if (SetField(ref _recordPauseHotkey, value))
+            {
+                OnPropertyChanged(nameof(RecordPauseHotkeyDisplay));
+                OnPropertyChanged(nameof(HasRecordPauseHotkey));
+                OnPropertyChanged(nameof(RecordingOverlayHotkeyHint));
+            }
+        }
+    }
+
+    public string RecordPauseHotkeyDisplay => _recordPauseHotkey?.DisplayName ?? "None";
+    public bool HasRecordPauseHotkey => _recordPauseHotkey is not null;
+
     public bool IsCapturingTargetKey => _activeCaptureRole == KeyAssignmentRole.TargetKey;
     public bool IsCapturingTrigger => _activeCaptureRole == KeyAssignmentRole.TriggerHotkey;
     public bool IsCapturingEmergencyStop => _activeCaptureRole == KeyAssignmentRole.EmergencyStopHotkey;
+    public bool IsCapturingRecordToggle => _activeCaptureRole == KeyAssignmentRole.RecordToggleHotkey;
+    public bool IsCapturingRecordPause => _activeCaptureRole == KeyAssignmentRole.RecordPauseHotkey;
     public bool IsCapturingPresetTrigger => _activeCaptureRole == KeyAssignmentRole.PresetTriggerHotkey;
     public bool IsCapturingAny => _activeCaptureRole is not null;
 
     public string SetTargetKeyButtonText => IsCapturingTargetKey ? "Press any key…" : "Set Key";
     public string RebindTriggerButtonText => IsCapturingTrigger ? "Press any key…" : "Rebind";
     public string RebindEmergencyButtonText => IsCapturingEmergencyStop ? "Press any key…" : "Rebind";
+    public string RebindRecordToggleButtonText => IsCapturingRecordToggle ? "Press any key…" : "Rebind";
+    public string RebindRecordPauseButtonText => IsCapturingRecordPause ? "Press any key…" : "Rebind";
     public string SetPresetTriggerButtonText => IsCapturingPresetTrigger ? "Press key…" : "Set";
 
     public bool OnlyWhenWindowFocused
@@ -1336,15 +1414,77 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public bool ShowMacroSequenceDetails => IsMacroMode && _selectedPresetDetails is { Kind: FavouriteKind.Macro };
 
-    public bool IsRecording => _macroRecorder.IsRecording;
+    public bool IsRecording => _macroRecorder.IsRecording || _isRecordingCountdownActive;
+    public bool IsRecordingPaused => _macroRecorder.IsRecording && _macroRecorder.IsPaused;
+    public bool IsRecordingCountdownActive => _isRecordingCountdownActive;
+    public int RecordingCountdownSeconds => _recordingCountdownSeconds;
+    public bool CanPauseRecording => _macroRecorder.IsRecording && !_isRecordingCountdownActive;
+    public bool IsRecordingWarningState => IsRecordingPaused || _isRecordingCountdownActive;
+    public string PauseResumeButtonText => IsRecordingPaused ? "Resume" : "Pause";
     public bool HasRecordedDraft => !IsRecording && _draftEvents is not null && _draftEvents.Count > 0;
     public string RecordButtonText => IsRecording ? "Stop Recording" : "Record Macro";
+
+    public string RecordingOverlayStatusText
+    {
+        get
+        {
+            if (_isRecordingCountdownActive)
+            {
+                return $"STARTING IN {_recordingCountdownSeconds}…";
+            }
+
+            if (IsRecordingPaused)
+            {
+                return "PAUSED";
+            }
+
+            return "RECORDING";
+        }
+    }
+
+    public string RecordingOverlayModeBadge
+    {
+        get
+        {
+            if (!_recordMouseInMacros)
+            {
+                return "Keys Only";
+            }
+
+            var mode = _mouseRecordMode == MouseRecordMode.ExactPath ? "Exact Path" : "Actions";
+            return _macroCoordinateMode == MacroCoordinateMode.WindowRelative
+                ? $"{mode} • Win Rel"
+                : mode;
+        }
+    }
+
+    public string RecordingOverlayHotkeyHint
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (_recordPauseHotkey is not null)
+            {
+                parts.Add($"{_recordPauseHotkey.DisplayName} pause");
+            }
+            parts.Add(_recordToggleHotkey is not null
+                ? $"{_triggerHotkey.DisplayName}/{_recordToggleHotkey.DisplayName} stop"
+                : $"{_triggerHotkey.DisplayName} stop");
+            parts.Add($"{_emergencyStopHotkey.DisplayName} abort");
+            return string.Join(" • ", parts);
+        }
+    }
 
     public string RecordingOverlayCounterText
     {
         get
         {
-            var p = _recordingPressCount == 1 ? "1 input" : $"{_recordingPressCount} inputs";
+            if (_isRecordingCountdownActive)
+            {
+                return "Get ready…";
+            }
+
+            var p = _recordingPressCount == 1 ? "1 action" : $"{_recordingPressCount} actions";
             return $"{p} • {MacroDefinition.FormatDuration(_recordingDurationMs)}";
         }
     }
@@ -1353,23 +1493,40 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         get
         {
-            if (IsRecording)
+            if (_isRecordingCountdownActive)
             {
-                var p = _recordingPressCount == 1 ? "1 input" : $"{_recordingPressCount} inputs";
+                return $"Starting recording in {_recordingCountdownSeconds}…";
+            }
+
+            if (IsRecordingPaused)
+            {
+                var p = _recordingPressCount == 1 ? "1 action" : $"{_recordingPressCount} actions";
+                return $"Paused — {p} ({MacroDefinition.FormatDuration(_recordingDurationMs)}). Press Resume or {_recordPauseHotkeyDisplayOrFallback()}.";
+            }
+
+            if (_macroRecorder.IsRecording)
+            {
+                var p = _recordingPressCount == 1 ? "1 action" : $"{_recordingPressCount} actions";
                 return $"Recording… {p} ({MacroDefinition.FormatDuration(_recordingDurationMs)})";
             }
 
             if (HasRecordedDraft)
             {
-                var presses = _draftEvents!.Count(e => e.Action == MacroKeyAction.Down);
-                var p = presses == 1 ? "1 input" : $"{presses} inputs";
+                var actionCount = _draftEvents!.Count(e => e.Action is MacroKeyAction.Down or MacroKeyAction.ScrollVertical or MacroKeyAction.ScrollHorizontal);
+                var p = actionCount == 1 ? "1 action" : $"{actionCount} actions";
                 var ms = _draftEvents!.Sum(e => Math.Max(0, e.DelayFromPreviousMs));
                 return $"Draft ready: {p} ({MacroDefinition.FormatDuration(ms)})";
             }
 
-            return $"Press Record, perform inputs, then stop ({_triggerHotkey.DisplayName} also stops recording).";
+            var stopHint = _recordToggleHotkey is not null
+                ? $"{_triggerHotkey.DisplayName} or {_recordToggleHotkey.DisplayName}"
+                : _triggerHotkey.DisplayName;
+            return $"Press Record, perform actions, then stop ({stopHint} stops recording; {_emergencyStopHotkey.DisplayName} aborts playback).";
         }
     }
+
+    private string _recordPauseHotkeyDisplayOrFallback()
+        => _recordPauseHotkey?.DisplayName ?? "Pause";
 
     public string NewMacroName
     {
@@ -1465,6 +1622,62 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    public double MacroPlaybackSpeed
+    {
+        get => _macroPlaybackSpeed;
+        set
+        {
+            var clamped = MacroDefinition.ClampPlaybackSpeed(value);
+            if (SetField(ref _macroPlaybackSpeed, clamped))
+            {
+                _macroPlaybackSpeedText = clamped.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                OnPropertyChanged(nameof(MacroPlaybackSpeedText));
+                OnPropertyChanged(nameof(MacroPlaybackSpeedSummary));
+                OnPropertyChanged(nameof(IsSpeedHalf));
+                OnPropertyChanged(nameof(IsSpeedNormal));
+                OnPropertyChanged(nameof(IsSpeedOneHalf));
+                OnPropertyChanged(nameof(IsSpeedDouble));
+                RefreshSelectedMacroDetailsIfApplicable();
+                NotifyStatusProperties();
+                SaveSettingsNow();
+            }
+        }
+    }
+
+    public string MacroPlaybackSpeedText
+    {
+        get => _macroPlaybackSpeedText;
+        set
+        {
+            if (SetField(ref _macroPlaybackSpeedText, value) && !_isHydrating)
+            {
+                if (double.TryParse(value?.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed) &&
+                    parsed > 0)
+                {
+                    var clamped = MacroDefinition.ClampPlaybackSpeed(parsed);
+                    if (Math.Abs(_macroPlaybackSpeed - clamped) > 0.001)
+                    {
+                        _macroPlaybackSpeed = clamped;
+                        OnPropertyChanged(nameof(MacroPlaybackSpeed));
+                        OnPropertyChanged(nameof(MacroPlaybackSpeedSummary));
+                        OnPropertyChanged(nameof(IsSpeedHalf));
+                        OnPropertyChanged(nameof(IsSpeedNormal));
+                        OnPropertyChanged(nameof(IsSpeedOneHalf));
+                        OnPropertyChanged(nameof(IsSpeedDouble));
+                        RefreshSelectedMacroDetailsIfApplicable();
+                        ScheduleDebouncedSave();
+                    }
+                }
+            }
+        }
+    }
+
+    public string MacroPlaybackSpeedSummary => $"{_macroPlaybackSpeed:0.##}×";
+    public bool IsSpeedHalf => Math.Abs(_macroPlaybackSpeed - 0.5) < 0.01;
+    public bool IsSpeedNormal => Math.Abs(_macroPlaybackSpeed - 1.0) < 0.01;
+    public bool IsSpeedOneHalf => Math.Abs(_macroPlaybackSpeed - 1.5) < 0.01;
+    public bool IsSpeedDouble => Math.Abs(_macroPlaybackSpeed - 2.0) < 0.01;
+
     public bool RecordMouseInMacros
     {
         get => _recordMouseInMacros;
@@ -1474,9 +1687,94 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             {
                 if (_macroRecorder.IsRecording)
                 {
+                    _mouseHook.SetTrackMouseMove(value && _mouseRecordMode == MouseRecordMode.ExactPath);
                     _mouseHook.SetRecordingActive(value);
                 }
 
+                OnPropertyChanged(nameof(RecordingOverlayModeBadge));
+                SaveSettingsNow();
+            }
+        }
+    }
+
+    public MouseRecordMode MouseRecordMode
+    {
+        get => _mouseRecordMode;
+        set
+        {
+            if (SetField(ref _mouseRecordMode, value))
+            {
+                OnPropertyChanged(nameof(IsMouseActionsOnly));
+                OnPropertyChanged(nameof(IsMouseExactPath));
+                OnPropertyChanged(nameof(RecordingOverlayModeBadge));
+                if (_macroRecorder.IsRecording)
+                {
+                    _mouseHook.SetTrackMouseMove(_recordMouseInMacros && value == MouseRecordMode.ExactPath);
+                }
+
+                SaveSettingsNow();
+            }
+        }
+    }
+
+    public bool IsMouseActionsOnly
+    {
+        get => _mouseRecordMode == MouseRecordMode.ActionsOnly;
+        set
+        {
+            if (value) MouseRecordMode = MouseRecordMode.ActionsOnly;
+        }
+    }
+
+    public bool IsMouseExactPath
+    {
+        get => _mouseRecordMode == MouseRecordMode.ExactPath;
+        set
+        {
+            if (value) MouseRecordMode = MouseRecordMode.ExactPath;
+        }
+    }
+
+    public MacroCoordinateMode MacroCoordinateMode
+    {
+        get => _macroCoordinateMode;
+        set
+        {
+            if (SetField(ref _macroCoordinateMode, value))
+            {
+                OnPropertyChanged(nameof(IsCoordScreenAbsolute));
+                OnPropertyChanged(nameof(IsCoordWindowRelative));
+                OnPropertyChanged(nameof(RecordingOverlayModeBadge));
+                SaveSettingsNow();
+            }
+        }
+    }
+
+    public bool IsCoordScreenAbsolute
+    {
+        get => _macroCoordinateMode == MacroCoordinateMode.ScreenAbsolute;
+        set
+        {
+            if (value) MacroCoordinateMode = MacroCoordinateMode.ScreenAbsolute;
+        }
+    }
+
+    public bool IsCoordWindowRelative
+    {
+        get => _macroCoordinateMode == MacroCoordinateMode.WindowRelative;
+        set
+        {
+            if (value) MacroCoordinateMode = MacroCoordinateMode.WindowRelative;
+        }
+    }
+
+    public bool RecordingCountdownEnabled
+    {
+        get => _recordingCountdownEnabled;
+        set
+        {
+            if (SetField(ref _recordingCountdownEnabled, value))
+            {
                 SaveSettingsNow();
             }
         }
@@ -1530,21 +1828,38 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public string StatusLabel => StatusKind switch
-    {
-        RuntimeStatusKind.Recording => "RECORDING",
-        RuntimeStatusKind.Running => "RUNNING",
-        RuntimeStatusKind.WaitingForWindow => "WAITING FOR WINDOW",
-        _ => "STOPPED"
-    };
+    public string StatusLabel => _isRecordingCountdownActive
+        ? "STARTING"
+        : IsRecordingPaused
+            ? "PAUSED"
+            : StatusKind switch
+            {
+                RuntimeStatusKind.Recording => "RECORDING",
+                RuntimeStatusKind.Running => "RUNNING",
+                RuntimeStatusKind.WaitingForWindow => "WAITING FOR WINDOW",
+                _ => "STOPPED"
+            };
 
     public string StatusSubtext
     {
         get
         {
+            if (_isRecordingCountdownActive)
+            {
+                return $"Recording starts in {_recordingCountdownSeconds}… press {_emergencyStopHotkey.DisplayName} or Stop to cancel";
+            }
+
+            if (IsRecordingPaused)
+            {
+                return $"Recording paused — press Resume or {_recordPauseHotkeyDisplayOrFallback()} to continue";
+            }
+
             if (_macroRecorder.IsRecording)
             {
-                return $"Recording inputs… press {_triggerHotkey.DisplayName} or Stop Recording when done";
+                var stopKey = _recordToggleHotkey is not null
+                    ? $"{_triggerHotkey.DisplayName}/{_recordToggleHotkey.DisplayName}"
+                    : _triggerHotkey.DisplayName;
+                return $"Recording actions… press {stopKey} or Stop Recording when done";
             }
 
             var runningEngines = new List<string>();
@@ -1798,6 +2113,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
             TriggerHotkey = settings.TriggerHotkey ?? KeyBindingFactory.DefaultTriggerHotkey;
             EmergencyStopHotkey = settings.EmergencyStopHotkey ?? KeyBindingFactory.DefaultEmergencyStopHotkey;
+            _recordToggleHotkeyExplicitlyCleared = settings.RecordToggleHotkeyExplicitlyCleared;
+            _recordPauseHotkeyExplicitlyCleared = settings.RecordPauseHotkeyExplicitlyCleared;
+            RecordToggleHotkey = settings.RecordToggleHotkey;
+            RecordPauseHotkey = settings.RecordPauseHotkey;
             SoundOnToggle = settings.SoundOnToggle;
             MinimizeToTray = settings.MinimizeToTray;
 
@@ -1871,8 +2190,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         SelectedPlaybackMode = sanitized.Macro.LastMacroPlaybackMode;
         MacroRepeatCountText = Math.Max(1, sanitized.Macro.LastMacroRepeatCount).ToString();
+        MacroPlaybackSpeed = sanitized.Macro.LastMacroPlaybackSpeed;
         RecordMouseInMacros = sanitized.Macro.RecordMouseInMacros;
         ReplayMouseAtRecordedPosition = sanitized.Macro.ReplayMouseAtRecordedPosition;
+        MouseRecordMode = sanitized.Macro.MouseRecordMode;
+        MacroCoordinateMode = sanitized.Macro.MacroCoordinateMode;
+        RecordingCountdownEnabled = sanitized.Macro.RecordingCountdownEnabled;
 
         SelectedMacro = !string.IsNullOrWhiteSpace(sanitized.Macro.LastSelectedMacroId)
             ? SavedMacros.FirstOrDefault(m => m.Id == sanitized.Macro.LastSelectedMacroId) ?? SavedMacros.FirstOrDefault()
@@ -1963,8 +2286,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             LastSelectedMacroId = _selectedMacro?.Id,
             LastMacroPlaybackMode = _selectedPlaybackMode,
             LastMacroRepeatCount = Math.Max(1, ParseNonNegativeInt(_macroRepeatCountText)),
+            LastMacroPlaybackSpeed = _macroPlaybackSpeed,
             RecordMouseInMacros = _recordMouseInMacros,
-            ReplayMouseAtRecordedPosition = _replayMouseAtRecordedPosition
+            ReplayMouseAtRecordedPosition = _replayMouseAtRecordedPosition,
+            MouseRecordMode = _mouseRecordMode,
+            MacroCoordinateMode = _macroCoordinateMode,
+            RecordingCountdownEnabled = _recordingCountdownEnabled
         },
         Favourites = Favourites.ToList(),
         Focus = new FocusPresetConfig
@@ -2934,7 +3261,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             _selectedMacro,
             _selectedPlaybackMode,
             repeatCount,
-            _presetTriggerHotkey);
+            _presetTriggerHotkey,
+            _macroPlaybackSpeed);
 
         item.RefreshTriggerDisplay(_triggerHotkey.DisplayName);
         Favourites.Insert(0, item);
@@ -3048,6 +3376,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 SelectedMacro = targetMacro;
                 SelectedPlaybackMode = item.MacroPlaybackMode ?? targetMacro.DefaultPlaybackMode;
                 MacroRepeatCountText = Math.Max(1, item.MacroRepeatCount ?? targetMacro.DefaultRepeatCount).ToString();
+                MacroPlaybackSpeed = item.MacroPlaybackSpeed ?? targetMacro.DefaultPlaybackSpeed;
             }
             finally
             {
@@ -3291,7 +3620,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                     macro,
                     _selectedPlaybackMode,
                     Math.Max(1, ParseNonNegativeInt(_macroRepeatCountText)),
-                    _replayMouseAtRecordedPosition);
+                    _replayMouseAtRecordedPosition,
+                    _macroPlaybackSpeed);
                 return;
             }
         }
@@ -3303,7 +3633,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 _selectedMacro,
                 _selectedPlaybackMode,
                 Math.Max(1, ParseNonNegativeInt(_macroRepeatCountText)),
-                _replayMouseAtRecordedPosition);
+                _replayMouseAtRecordedPosition,
+                _macroPlaybackSpeed);
+        }
+    }
+
+    private void ApplyPlaybackSpeedPreset(string? speedText)
+    {
+        if (!string.IsNullOrWhiteSpace(speedText) &&
+            double.TryParse(speedText, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+        {
+            MacroPlaybackSpeed = parsed;
         }
     }
 
@@ -3317,6 +3657,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         if (IsPickingMousePosition)
         {
             CancelMousePositionPick();
+        }
+
+        if (_isRecordingCountdownActive)
+        {
+            CancelRecordingCountdown();
+            if (_soundOnToggle)
+            {
+                _soundFeedback.PlayStopCue();
+            }
+            return;
         }
 
         if (_macroRecorder.IsRecording)
@@ -3335,9 +3685,90 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _draftEvents = null;
         _recordingPressCount = 0;
         _recordingDurationMs = 0;
+        _recordingReferenceWindowProcessName = null;
+
+        if (_recordingCountdownEnabled)
+        {
+            _isRecordingCountdownActive = true;
+            _recordingCountdownSeconds = 3;
+            RecordingStarted?.Invoke();
+            NotifyRecordingProperties();
+            NotifyStatusProperties();
+            RecordingOverlayStateChanged?.Invoke();
+            _recordingCountdownTimer.Start();
+            return;
+        }
+
         RecordingStarted?.Invoke();
-        _macroRecorder.StartRecording();
+        BeginActualRecording();
+    }
+
+    private void OnRecordingCountdownTick(object? sender, EventArgs e)
+    {
+        if (!_isRecordingCountdownActive)
+        {
+            _recordingCountdownTimer.Stop();
+            return;
+        }
+
+        _recordingCountdownSeconds--;
+        if (_recordingCountdownSeconds <= 0)
+        {
+            _recordingCountdownTimer.Stop();
+            _isRecordingCountdownActive = false;
+            BeginActualRecording();
+            return;
+        }
+
+        NotifyRecordingProperties();
+        NotifyStatusProperties();
+        RecordingOverlayStateChanged?.Invoke();
+    }
+
+    private void CancelRecordingCountdown()
+    {
+        _recordingCountdownTimer.Stop();
+        _isRecordingCountdownActive = false;
+        _recordingCountdownSeconds = 0;
+        NotifyRecordingProperties();
+        NotifyStatusProperties();
+        RecordingStopped?.Invoke();
+    }
+
+    private void BeginActualRecording()
+    {
+        WindowBounds? anchorBounds = null;
+        if (_macroCoordinateMode == MacroCoordinateMode.WindowRelative)
+        {
+            var target = ResolveTargetWindowForExecution();
+            if (target is not null)
+            {
+                anchorBounds = _windowFocusService.GetWindowBounds(target);
+                _recordingReferenceWindowProcessName = target.ProcessName;
+            }
+            else
+            {
+                anchorBounds = _windowFocusService.GetForegroundWindowBounds(out var fgProcess);
+                _recordingReferenceWindowProcessName = fgProcess;
+            }
+        }
+
+        Func<(int X, int Y), (int X, int Y, bool IsRelative)>? transformer = null;
+        if (_macroCoordinateMode == MacroCoordinateMode.WindowRelative && anchorBounds.HasValue)
+        {
+            var originLeft = anchorBounds.Value.Left;
+            var originTop = anchorBounds.Value.Top;
+            transformer = pt => (pt.X - originLeft, pt.Y - originTop, true);
+        }
+
+        var options = new MacroRecordingOptions(
+            MouseRecordMode: _mouseRecordMode,
+            CoordinateMode: _macroCoordinateMode,
+            CoordinateTransformer: transformer);
+
+        _macroRecorder.StartRecording(options);
         _keyboardHook.SetRecordingActive(true);
+        _mouseHook.SetTrackMouseMove(_recordMouseInMacros && _mouseRecordMode == MouseRecordMode.ExactPath);
         _mouseHook.SetRecordingActive(_recordMouseInMacros);
 
         if (_soundOnToggle)
@@ -3347,12 +3778,49 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         NotifyRecordingProperties();
         NotifyStatusProperties();
+        RecordingOverlayStateChanged?.Invoke();
+    }
+
+    private void TogglePauseRecording()
+    {
+        if (!_macroRecorder.IsRecording || _isRecordingCountdownActive)
+        {
+            return;
+        }
+
+        if (_macroRecorder.IsPaused)
+        {
+            _macroRecorder.ResumeRecording();
+        }
+        else
+        {
+            _macroRecorder.PauseRecording();
+        }
+
+        NotifyRecordingProperties();
+        NotifyStatusProperties();
+        RecordingOverlayStateChanged?.Invoke();
     }
 
     private void StopMacroRecording()
     {
+        _recordingCountdownTimer.Stop();
+        var wasCountdownOnly = _isRecordingCountdownActive && !_macroRecorder.IsRecording;
+        _isRecordingCountdownActive = false;
+        _recordingCountdownSeconds = 0;
+
         _keyboardHook.SetRecordingActive(false);
+        _mouseHook.SetTrackMouseMove(false);
         _mouseHook.SetRecordingActive(false);
+
+        if (wasCountdownOnly)
+        {
+            NotifyRecordingProperties();
+            NotifyStatusProperties();
+            RecordingStopped?.Invoke();
+            return;
+        }
+
         var events = _macroRecorder.StopRecording();
 
         if (events.Count == 0)
@@ -3417,6 +3885,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             Events = _draftEvents.ToList(),
             DefaultPlaybackMode = _selectedPlaybackMode,
             DefaultRepeatCount = Math.Max(1, ParseNonNegativeInt(_macroRepeatCountText)),
+            DefaultPlaybackSpeed = _macroPlaybackSpeed,
+            CoordinateMode = _draftEvents.Any(e => e.IsWindowRelative)
+                ? MacroCoordinateMode.WindowRelative
+                : MacroCoordinateMode.ScreenAbsolute,
+            ReferenceWindowProcessName = _draftEvents.Any(e => e.IsWindowRelative)
+                ? _recordingReferenceWindowProcessName
+                : null,
             CreatedUtc = DateTime.UtcNow
         };
 
@@ -3427,11 +3902,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             macro,
             _selectedPlaybackMode,
             Math.Max(1, ParseNonNegativeInt(_macroRepeatCountText)),
-            _presetTriggerHotkey);
+            _presetTriggerHotkey,
+            _macroPlaybackSpeed);
         macroFav.RefreshTriggerDisplay(_triggerHotkey.DisplayName);
         Favourites.Insert(0, macroFav);
         SelectedFavourite = macroFav;
-        SelectedPresetDetails = PresetDetailFormatter.BuildDetails(macroFav, macro, _replayMouseAtRecordedPosition);
+        SelectedPresetDetails = PresetDetailFormatter.BuildDetails(macroFav, macro, _replayMouseAtRecordedPosition, _macroPlaybackSpeed);
         _draftEvents = null;
         NewMacroName = string.Empty;
         ValidationMessage = null;
@@ -3552,7 +4028,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             CancelMousePositionPick();
         }
 
-        if (_macroRecorder.IsRecording)
+        if (_macroRecorder.IsRecording || _isRecordingCountdownActive)
         {
             StopMacroRecording();
             if (_soundOnToggle)
@@ -3595,7 +4071,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 repeatCount,
                 _onlyWhenWindowFocused,
                 targetWindow,
-                _replayMouseAtRecordedPosition);
+                _replayMouseAtRecordedPosition,
+                _macroPlaybackSpeed);
 
             _macroPlayback.Start(playbackConfig);
             if (_soundOnToggle)
@@ -3652,7 +4129,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             CancelMousePositionPick();
         }
 
-        if (_macroRecorder.IsRecording)
+        if (_macroRecorder.IsRecording || _isRecordingCountdownActive)
         {
             StopMacroRecording();
         }
@@ -3757,6 +4234,43 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
 
+        if (role is KeyAssignmentRole.RecordToggleHotkey or KeyAssignmentRole.RecordPauseHotkey)
+        {
+            var otherRecording = role == KeyAssignmentRole.RecordToggleHotkey
+                ? _recordPauseHotkey
+                : _recordToggleHotkey;
+            var (recValid, recError) = KeyConflictValidator.ValidateRecordingHotkey(
+                role,
+                captured,
+                _targetKey,
+                _triggerHotkey,
+                _emergencyStopHotkey,
+                otherRecording);
+
+            if (!recValid)
+            {
+                ValidationMessage = recError;
+                return;
+            }
+
+            ValidationMessage = null;
+            if (role == KeyAssignmentRole.RecordToggleHotkey)
+            {
+                _recordToggleHotkeyExplicitlyCleared = false;
+                RecordToggleHotkey = captured;
+            }
+            else
+            {
+                _recordPauseHotkeyExplicitlyCleared = false;
+                RecordPauseHotkey = captured;
+            }
+
+            _keyboardHook.UpdateRecordingHotkeys(_recordToggleHotkey, _recordPauseHotkey);
+            NotifyStatusProperties();
+            SaveSettingsNow();
+            return;
+        }
+
         var (isValid, errorMessage) = KeyConflictValidator.ValidateCandidate(
             role,
             captured,
@@ -3808,6 +4322,34 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         SelectedPresetDetails = PresetDetailFormatter.BuildDetails(_selectedFavourite, linkedMacro, _replayMouseAtRecordedPosition);
     }
 
+    private void ClearRecordToggleHotkey()
+    {
+        _recordToggleHotkeyExplicitlyCleared = true;
+        RecordToggleHotkey = null;
+        _keyboardHook.UpdateRecordingHotkeys(_recordToggleHotkey, _recordPauseHotkey);
+        NotifyStatusProperties();
+        SaveSettingsNow();
+    }
+
+    private void ClearRecordPauseHotkey()
+    {
+        _recordPauseHotkeyExplicitlyCleared = true;
+        RecordPauseHotkey = null;
+        _keyboardHook.UpdateRecordingHotkeys(_recordToggleHotkey, _recordPauseHotkey);
+        NotifyStatusProperties();
+        SaveSettingsNow();
+    }
+
+    private void OnRecordToggleHotkeyPressed()
+    {
+        ToggleRecord();
+    }
+
+    private void OnRecordPauseHotkeyPressed()
+    {
+        TogglePauseRecording();
+    }
+
     private void OnPhysicalKeyEvent(KeyBinding key, bool isKeyDown, long timestampTicks)
     {
         _macroRecorder.RecordPhysicalKey(key, isKeyDown, timestampTicks);
@@ -3816,6 +4358,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private void OnPhysicalMouseEvent(MouseButtonKind button, bool isDown, int x, int y, long timestampTicks)
     {
         _macroRecorder.RecordPhysicalMouse(button, isDown, x, y, timestampTicks);
+    }
+
+    private void OnPhysicalMouseMoveEvent(int x, int y, long timestampTicks)
+    {
+        _macroRecorder.RecordPhysicalMouseMove(x, y, timestampTicks);
+    }
+
+    private void OnPhysicalMouseWheelEvent(int delta, bool isHorizontal, int x, int y, long timestampTicks)
+    {
+        _macroRecorder.RecordPhysicalMouseWheel(delta, isHorizontal, x, y, timestampTicks);
     }
 
     private void OnTriggerHotkeyPressed()
@@ -3840,7 +4392,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             CancelMousePositionPick();
         }
 
-        if (_macroRecorder.IsRecording)
+        if (_macroRecorder.IsRecording || _isRecordingCountdownActive)
         {
             if (pressedKey.MatchesPhysicalKey(_triggerHotkey))
             {
@@ -3933,6 +4485,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                                     ValidationMessage = null;
                                     var mode = fav.MacroPlaybackMode ?? macro.DefaultPlaybackMode;
                                     var repeatCount = Math.Max(1, fav.MacroRepeatCount ?? macro.DefaultRepeatCount);
+                                    var speed = fav.MacroPlaybackSpeed ?? macro.DefaultPlaybackSpeed;
                                     _runningMacroFavouriteId = fav.Id;
                                     _macroPlayback.Start(new MacroPlaybackConfig(
                                         macro,
@@ -3940,7 +4493,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                                         repeatCount,
                                         _onlyWhenWindowFocused,
                                         targetWindow,
-                                        _replayMouseAtRecordedPosition));
+                                        _replayMouseAtRecordedPosition,
+                                        speed));
                                     startedAny = true;
                                 }
                             }
@@ -4246,6 +4800,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             SchemaVersion = 2,
             TriggerHotkey = _triggerHotkey,
             EmergencyStopHotkey = _emergencyStopHotkey,
+            RecordToggleHotkey = _recordToggleHotkey,
+            RecordPauseHotkey = _recordPauseHotkey,
+            RecordToggleHotkeyExplicitlyCleared = _recordToggleHotkeyExplicitlyCleared,
+            RecordPauseHotkeyExplicitlyCleared = _recordPauseHotkeyExplicitlyCleared,
             SoundOnToggle = _soundOnToggle,
             MinimizeToTray = _minimizeToTray,
             ActiveThemeId = _activeThemeId,
@@ -4342,11 +4900,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(IsCapturingTargetKey));
         OnPropertyChanged(nameof(IsCapturingTrigger));
         OnPropertyChanged(nameof(IsCapturingEmergencyStop));
+        OnPropertyChanged(nameof(IsCapturingRecordToggle));
+        OnPropertyChanged(nameof(IsCapturingRecordPause));
         OnPropertyChanged(nameof(IsCapturingPresetTrigger));
         OnPropertyChanged(nameof(IsCapturingAny));
         OnPropertyChanged(nameof(SetTargetKeyButtonText));
         OnPropertyChanged(nameof(RebindTriggerButtonText));
         OnPropertyChanged(nameof(RebindEmergencyButtonText));
+        OnPropertyChanged(nameof(RebindRecordToggleButtonText));
+        OnPropertyChanged(nameof(RebindRecordPauseButtonText));
         OnPropertyChanged(nameof(SetPresetTriggerButtonText));
     }
 
@@ -4442,9 +5004,18 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private void NotifyRecordingProperties()
     {
         OnPropertyChanged(nameof(IsRecording));
+        OnPropertyChanged(nameof(IsRecordingPaused));
+        OnPropertyChanged(nameof(IsRecordingCountdownActive));
+        OnPropertyChanged(nameof(RecordingCountdownSeconds));
+        OnPropertyChanged(nameof(CanPauseRecording));
+        OnPropertyChanged(nameof(IsRecordingWarningState));
+        OnPropertyChanged(nameof(PauseResumeButtonText));
         OnPropertyChanged(nameof(HasRecordedDraft));
         OnPropertyChanged(nameof(RecordButtonText));
         OnPropertyChanged(nameof(RecordingStatusText));
+        OnPropertyChanged(nameof(RecordingOverlayStatusText));
+        OnPropertyChanged(nameof(RecordingOverlayModeBadge));
+        OnPropertyChanged(nameof(RecordingOverlayHotkeyHint));
         OnPropertyChanged(nameof(RecordingOverlayCounterText));
     }
 
@@ -4515,7 +5086,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
 
+        _recordingCountdownTimer.Stop();
+        _recordingCountdownTimer.Tick -= OnRecordingCountdownTick;
+        _isRecordingCountdownActive = false;
+
         _keyboardHook.SetRecordingActive(false);
+        _mouseHook.SetTrackMouseMove(false);
         _mouseHook.SetRecordingActive(false);
         _mouseHook.CancelPositionPick();
 
@@ -4539,9 +5115,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _macroPlayback.IterationChanged -= OnMacroPlaybackIterationChanged;
         _keyboardHook.TriggerPressed -= OnTriggerHotkeyPressed;
         _keyboardHook.EmergencyStopPressed -= OnEmergencyStopHotkeyPressed;
+        _keyboardHook.RecordTogglePressed -= OnRecordToggleHotkeyPressed;
+        _keyboardHook.RecordPausePressed -= OnRecordPauseHotkeyPressed;
         _keyboardHook.CustomHotkeyPressed -= OnCustomHotkeyPressed;
         _keyboardHook.PhysicalKeyEvent -= OnPhysicalKeyEvent;
         _mouseHook.PhysicalMouseEvent -= OnPhysicalMouseEvent;
+        _mouseHook.PhysicalMouseMoveEvent -= OnPhysicalMouseMoveEvent;
+        _mouseHook.PhysicalMouseWheelEvent -= OnPhysicalMouseWheelEvent;
         _applicationDetection.ForegroundAppChanged -= OnForegroundAppChanged;
 
         _applicationDetection.Dispose();

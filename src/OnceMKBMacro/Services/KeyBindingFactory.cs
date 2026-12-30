@@ -12,11 +12,15 @@ public static class KeyBindingFactory
 {
     private const ushort VkF = 0x46;
     private const ushort VkF6 = 0x75;
+    private const ushort VkF7 = 0x76;
     private const ushort VkF8 = 0x77;
+    private const ushort VkF10 = 0x79;
 
     public static KeyBinding DefaultTargetKey => FromVirtualKey(VkF);
     public static KeyBinding DefaultTriggerHotkey => FromVirtualKey(VkF6);
     public static KeyBinding DefaultEmergencyStopHotkey => FromVirtualKey(VkF8);
+    public static KeyBinding DefaultRecordToggleHotkey => FromVirtualKey(VkF10);
+    public static KeyBinding DefaultRecordPauseHotkey => FromVirtualKey(VkF7);
 
     /// <summary>
     /// Creates a <see cref="KeyBinding"/> from a Win32 virtual key code using the

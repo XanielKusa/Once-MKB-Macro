@@ -108,4 +108,49 @@ public class MacroStepEditorServiceTests
         var sequential = PresetDetailFormatter.BuildMacroSteps(MacroStepEditorService.BuildEventsFromSteps(extracted));
         TestAssert.Equal(250L, sequential[1].GapBeforeMs);
     }
+
+    public void AdvancedMouseSteps_ExtractAndRebuildDoubleClickDragMovePathAndScroll()
+    {
+        var events = new List<MacroEvent>
+        {
+            // Standalone move path (2 points)
+            MacroEvent.CreateMouseMove(10, 10, 0),
+            MacroEvent.CreateMouseMove(40, 50, 20),
+            // Double-click at (100, 100)
+            MacroEvent.CreateMouse(MouseButtonKind.Left, MacroKeyAction.Down, 100, 100, 50),
+            MacroEvent.CreateMouse(MouseButtonKind.Left, MacroKeyAction.Up, 100, 100, 30),
+            MacroEvent.CreateMouse(MouseButtonKind.Left, MacroKeyAction.Down, 101, 101, 70),
+            MacroEvent.CreateMouse(MouseButtonKind.Left, MacroKeyAction.Up, 101, 101, 30),
+            // Drag from (200, 200) -> (400, 300)
+            MacroEvent.CreateMouse(MouseButtonKind.Left, MacroKeyAction.Down, 200, 200, 100),
+            MacroEvent.CreateMouseMove(300, 250, 40),
+            MacroEvent.CreateMouse(MouseButtonKind.Left, MacroKeyAction.Up, 400, 300, 40),
+            // Vertical scroll down
+            MacroEvent.CreateMouseScroll(-240, false, 400, 300, 60)
+        };
+
+        var steps = MacroStepEditorService.ExtractEditableSteps(events);
+        TestAssert.Equal(4, steps.Count);
+        TestAssert.Equal(MacroStepKind.MouseMove, steps[0].EffectiveStepKind);
+        TestAssert.Equal(2, steps[0].PathWaypoints!.Count);
+        TestAssert.Equal(MacroStepKind.MouseDoubleClick, steps[1].EffectiveStepKind);
+        TestAssert.Equal(MacroStepKind.MouseDrag, steps[2].EffectiveStepKind);
+        TestAssert.Equal(400, steps[2].EndMouseX);
+        TestAssert.Equal(300, steps[2].EndMouseY);
+        TestAssert.Equal(MacroStepKind.MouseScroll, steps[3].EffectiveStepKind);
+        TestAssert.Equal(-240, steps[3].ScrollDelta);
+
+        // Rebuild and verify key actions survive.
+        var rebuilt = MacroStepEditorService.BuildEventsFromSteps(steps);
+        TestAssert.Equal(2, rebuilt.Count(e => e.Action == MacroKeyAction.Move && e.MouseX <= 40));
+        TestAssert.Equal(3, rebuilt.Count(e => e.Action == MacroKeyAction.Down)); // 2 for dblclick + 1 for drag
+        TestAssert.Equal(1, rebuilt.Count(e => e.Action == MacroKeyAction.ScrollVertical));
+
+        var formatted = PresetDetailFormatter.BuildMacroSteps(rebuilt);
+        TestAssert.Equal("Move Path (2 pts)", formatted[0].InputLabel);
+        TestAssert.True(formatted[1].InputLabel.Contains("2×", StringComparison.Ordinal));
+        TestAssert.True(formatted[2].InputLabel.Contains("Drag", StringComparison.Ordinal));
+        TestAssert.Equal("Scroll Down", formatted[3].InputLabel);
+        TestAssert.Equal("2 notches", formatted[3].HoldDurationLabel);
+    }
 }

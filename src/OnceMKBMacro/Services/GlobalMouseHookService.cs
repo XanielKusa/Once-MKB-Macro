@@ -20,10 +20,13 @@ public sealed class GlobalMouseHookService : IGlobalMouseHookService
 
     private IntPtr _hookHandle = IntPtr.Zero;
     private bool _isRecording;
+    private bool _trackMouseMove;
     private Action<int, int>? _positionPickCallback;
     private bool _disposed;
 
     public event Action<MouseButtonKind, bool, int, int, long>? PhysicalMouseEvent;
+    public event Action<int, int, long>? PhysicalMouseMoveEvent;
+    public event Action<int, bool, int, int, long>? PhysicalMouseWheelEvent;
 
     public GlobalMouseHookService(Dispatcher dispatcher)
     {
@@ -44,6 +47,10 @@ public sealed class GlobalMouseHookService : IGlobalMouseHookService
             }
 
             _isRecording = isRecording;
+            if (!isRecording)
+            {
+                _trackMouseMove = false;
+            }
             var needHook = _isRecording || _positionPickCallback is not null;
             shouldInstall = needHook && _hookHandle == IntPtr.Zero;
             shouldUninstall = !needHook && _hookHandle != IntPtr.Zero;
@@ -56,6 +63,14 @@ public sealed class GlobalMouseHookService : IGlobalMouseHookService
         else if (shouldUninstall)
         {
             UninstallHook();
+        }
+    }
+
+    public void SetTrackMouseMove(bool trackMove)
+    {
+        lock (_stateLock)
+        {
+            _trackMouseMove = trackMove;
         }
     }
 
@@ -131,6 +146,61 @@ public sealed class GlobalMouseHookService : IGlobalMouseHookService
         }
 
         var msg = wParam.ToInt32();
+
+        // Fast-path WM_MOUSEMOVE so idle or Actions Only mode incurs zero marshaling overhead.
+        if (msg == NativeMethods.WM_MOUSEMOVE)
+        {
+            bool shouldTrackMove;
+            lock (_stateLock)
+            {
+                shouldTrackMove = _isRecording && _trackMouseMove;
+            }
+
+            if (shouldTrackMove)
+            {
+                var moveStruct = Marshal.PtrToStructure<NativeMethods.MSLLHOOKSTRUCT>(lParam);
+                if ((moveStruct.flags & NativeMethods.LLMHF_INJECTED) == 0 &&
+                    moveStruct.dwExtraInfo != InputSenderService.InjectedExtraInfo &&
+                    !IsPointOverOwnProcess(moveStruct.pt))
+                {
+                    PhysicalMouseMoveEvent?.Invoke(moveStruct.pt.X, moveStruct.pt.Y, Stopwatch.GetTimestamp());
+                }
+            }
+
+            return NativeMethods.CallNextHookEx(_hookHandle, nCode, wParam, lParam);
+        }
+
+        if (msg is NativeMethods.WM_MOUSEWHEEL or NativeMethods.WM_MOUSEHWHEEL)
+        {
+            bool isRecordingWheel;
+            lock (_stateLock)
+            {
+                isRecordingWheel = _isRecording;
+            }
+
+            if (isRecordingWheel)
+            {
+                var wheelStruct = Marshal.PtrToStructure<NativeMethods.MSLLHOOKSTRUCT>(lParam);
+                if ((wheelStruct.flags & NativeMethods.LLMHF_INJECTED) == 0 &&
+                    wheelStruct.dwExtraInfo != InputSenderService.InjectedExtraInfo &&
+                    !IsPointOverOwnProcess(wheelStruct.pt))
+                {
+                    var delta = (short)((wheelStruct.mouseData >> 16) & 0xFFFF);
+                    if (delta != 0)
+                    {
+                        PhysicalMouseWheelEvent?.Invoke(
+                            delta,
+                            msg == NativeMethods.WM_MOUSEHWHEEL,
+                            wheelStruct.pt.X,
+                            wheelStruct.pt.Y,
+                            Stopwatch.GetTimestamp());
+                    }
+                }
+            }
+
+            return NativeMethods.CallNextHookEx(_hookHandle, nCode, wParam, lParam);
+        }
+
         if (!TryMapMouseMessage(msg, lParam, out var button, out var isDown, out var hookStruct))
         {
             return NativeMethods.CallNextHookEx(_hookHandle, nCode, wParam, lParam);

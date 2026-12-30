@@ -283,10 +283,16 @@ public class ThemeTests
         public event Action? StateChanged { add { } remove { } }
         public event Action<int, long>? ProgressChanged { add { } remove { } }
         public bool IsRecording => false;
+        public bool IsPaused => false;
         public int RecordedEventCount => 0;
         public void StartRecording() { }
+        public void StartRecording(MacroRecordingOptions options) { }
+        public void PauseRecording() { }
+        public void ResumeRecording() { }
         public void RecordPhysicalKey(KeyBinding key, bool isKeyDown, long timestampTicks) { }
         public void RecordPhysicalMouse(MouseButtonKind button, bool isDown, int x, int y, long timestampTicks) { }
+        public void RecordPhysicalMouseMove(int x, int y, long timestampTicks) { }
+        public void RecordPhysicalMouseWheel(int delta, bool isHorizontal, int x, int y, long timestampTicks) { }
         public IReadOnlyList<MacroEvent> StopRecording() => Array.Empty<MacroEvent>();
     }
 
@@ -307,10 +313,13 @@ public class ThemeTests
     {
         public event Action? TriggerPressed { add { } remove { } }
         public event Action? EmergencyStopPressed { add { } remove { } }
+        public event Action? RecordTogglePressed { add { } remove { } }
+        public event Action? RecordPausePressed { add { } remove { } }
         public event Action<KeyBinding>? CustomHotkeyPressed { add { } remove { } }
         public event Action<KeyBinding, bool, long>? PhysicalKeyEvent { add { } remove { } }
         public void Install() { }
         public void UpdateHotkeys(KeyBinding triggerHotkey, KeyBinding emergencyStopHotkey) { }
+        public void UpdateRecordingHotkeys(KeyBinding? recordToggleHotkey, KeyBinding? recordPauseHotkey) { }
         public void UpdateCustomHotkeys(IEnumerable<KeyBinding> customHotkeys) { }
         public void StartCapture(Action<KeyBinding> onCaptured) { }
         public void CancelCapture() { }
@@ -321,7 +330,10 @@ public class ThemeTests
     private sealed class NoOpMouseHook : IGlobalMouseHookService
     {
         public event Action<MouseButtonKind, bool, int, int, long>? PhysicalMouseEvent { add { } remove { } }
+        public event Action<int, int, long>? PhysicalMouseMoveEvent { add { } remove { } }
+        public event Action<int, bool, int, int, long>? PhysicalMouseWheelEvent { add { } remove { } }
         public void SetRecordingActive(bool isRecording) { }
+        public void SetTrackMouseMove(bool trackMove) { }
         public void StartPositionPick(Action<int, int> onPicked) { }
         public void CancelPositionPick() { }
         public void Dispose() { }
@@ -331,6 +343,8 @@ public class ThemeTests
     {
         public IReadOnlyList<WindowInfo> GetOpenWindows() => Array.Empty<WindowInfo>();
         public bool IsTargetWindowFocused(WindowInfo? target) => true;
+        public WindowBounds? GetWindowBounds(WindowInfo? target) => null;
+        public WindowBounds? GetForegroundWindowBounds(out string? processName) { processName = null; return null; }
     }
 
     private sealed class NoOpSound : ISoundFeedbackService

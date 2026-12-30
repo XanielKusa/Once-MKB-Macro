@@ -12,25 +12,69 @@
         SizeToContent="WidthAndHeight"
         ResizeMode="NoResize">
 
-    <Border Background="#EB11141B"
-            BorderBrush="#EF4444"
+    <Border x:Name="BarBorder"
+            Background="#EB11141B"
             BorderThickness="1.5"
             CornerRadius="20"
             Padding="14,7"
             Margin="4">
+        <Border.Style>
+            <Style TargetType="Border">
+                <Setter Property="BorderBrush" Value="#EF4444"/>
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsRecordingWarningState}" Value="True">
+                        <Setter Property="BorderBrush" Value="#F59E0B"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </Border.Style>
         <Border.Effect>
             <DropShadowEffect Color="Black" BlurRadius="14" ShadowDepth="2" Opacity="0.55"/>
         </Border.Effect>
 
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <Ellipse Width="10" Height="10" Fill="#EF4444" Margin="0,0,8,0" VerticalAlignment="Center"/>
+            <Ellipse Width="10" Height="10" Margin="0,0,8,0" VerticalAlignment="Center">
+                <Ellipse.Style>
+                    <Style TargetType="Ellipse">
+                        <Setter Property="Fill" Value="#EF4444"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsRecordingWarningState}" Value="True">
+                                <Setter Property="Fill" Value="#F59E0B"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Ellipse.Style>
+            </Ellipse>
 
-            <TextBlock Text="RECORDING"
+            <TextBlock Text="{Binding RecordingOverlayStatusText}"
                        FontSize="11"
                        FontWeight="Bold"
-                       Foreground="#FCA5A5"
                        VerticalAlignment="Center"
-                       Margin="0,0,10,0"/>
+                       Margin="0,0,8,0">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="#FCA5A5"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsRecordingWarningState}" Value="True">
+                                <Setter Property="Foreground" Value="#FCD34D"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+
+            <Border Background="#1E293B"
+                    BorderBrush="#334155"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="6,1"
+                    Margin="0,0,10,0"
+                    VerticalAlignment="Center">
+                <TextBlock Text="{Binding RecordingOverlayModeBadge}"
+                           FontSize="9.5"
+                           FontWeight="SemiBold"
+                           Foreground="#CBD5E1"/>
+            </Border>
 
             <TextBlock Text="{Binding RecordingOverlayCounterText}"
                        FontSize="11"
@@ -39,13 +83,37 @@
                        VerticalAlignment="Center"
                        Margin="0,0,12,0"/>
 
-            <Border Width="1" Height="16" Background="#334155" Margin="0,0,12,0" VerticalAlignment="Center"/>
+            <Border Width="1" Height="16" Background="#334155" Margin="0,0,10,0" VerticalAlignment="Center"/>
 
-            <TextBlock FontSize="11" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0">
-                <Run Text="Press "/>
-                <Run Text="{Binding TriggerHotkeyDisplay, Mode=OneWay}" FontWeight="Bold" Foreground="#FFFFFF"/>
-                <Run Text=" to stop"/>
-            </TextBlock>
+            <TextBlock Text="{Binding RecordingOverlayHotkeyHint}"
+                       FontSize="10.5"
+                       Foreground="#CBD5E1"
+                       VerticalAlignment="Center"
+                       Margin="0,0,12,0"/>
+
+            <Button Click="PauseResumeButton_Click"
+                    Visibility="{Binding CanPauseRecording, Converter={StaticResource BoolToVis}}"
+                    Focusable="False"
+                    Cursor="Hand"
+                    Padding="11,4"
+                    Margin="0,0,6,0"
+                    ToolTip="Pause or resume recording (this click is not recorded)">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="#D97706" CornerRadius="12" Padding="{TemplateBinding Padding}">
+                            <TextBlock Text="{Binding PauseResumeButtonText}" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#F59E0B"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#B45309"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
 
             <Button Click="StopButton_Click"
                     Focusable="False"

@@ -44,4 +44,17 @@ public partial class RecordingBorderOverlayWindow : Window
         Width = physicalBounds.Width * scaleX;
         Height = physicalBounds.Height * scaleY;
     }
+
+    public void SetAccentState(bool isWarningState)
+    {
+        var outerColor = isWarningState
+            ? System.Windows.Media.Color.FromRgb(0xF5, 0x9E, 0x0B)
+            : System.Windows.Media.Color.FromRgb(0xEF, 0x44, 0x44);
+        var innerColor = isWarningState
+            ? System.Windows.Media.Color.FromArgb(0x66, 0xF5, 0x9E, 0x0B)
+            : System.Windows.Media.Color.FromArgb(0x66, 0xEF, 0x44, 0x44);
+
+        OuterBorder.BorderBrush = new System.Windows.Media.SolidColorBrush(outerColor);
+        InnerBorder.BorderBrush = new System.Windows.Media.SolidColorBrush(innerColor);
+    }
 }

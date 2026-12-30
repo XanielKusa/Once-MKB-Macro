@@ -94,8 +94,12 @@ public sealed class MacroPresetConfig
     public string? LastSelectedMacroId { get; set; }
     public MacroPlaybackMode LastMacroPlaybackMode { get; set; } = MacroPlaybackMode.Once;
     public int LastMacroRepeatCount { get; set; } = 3;
+    public double LastMacroPlaybackSpeed { get; set; } = 1.0;
     public bool RecordMouseInMacros { get; set; } = true;
     public bool ReplayMouseAtRecordedPosition { get; set; }
+    public MouseRecordMode MouseRecordMode { get; set; } = MouseRecordMode.ActionsOnly;
+    public MacroCoordinateMode MacroCoordinateMode { get; set; } = MacroCoordinateMode.ScreenAbsolute;
+    public bool RecordingCountdownEnabled { get; set; }
 
     public static MacroPresetConfig CreateDefault() => new()
     {
@@ -103,8 +107,12 @@ public sealed class MacroPresetConfig
         LastSelectedMacroId = null,
         LastMacroPlaybackMode = MacroPlaybackMode.Once,
         LastMacroRepeatCount = 3,
+        LastMacroPlaybackSpeed = 1.0,
         RecordMouseInMacros = true,
-        ReplayMouseAtRecordedPosition = false
+        ReplayMouseAtRecordedPosition = false,
+        MouseRecordMode = MouseRecordMode.ActionsOnly,
+        MacroCoordinateMode = MacroCoordinateMode.ScreenAbsolute,
+        RecordingCountdownEnabled = false
     };
 
     public MacroPresetConfig Clone(IReadOnlyDictionary<string, string>? macroIdRemap = null) => new()
@@ -117,8 +125,12 @@ public sealed class MacroPresetConfig
             : LastSelectedMacroId,
         LastMacroPlaybackMode = LastMacroPlaybackMode,
         LastMacroRepeatCount = LastMacroRepeatCount,
+        LastMacroPlaybackSpeed = MacroDefinition.ClampPlaybackSpeed(LastMacroPlaybackSpeed),
         RecordMouseInMacros = RecordMouseInMacros,
-        ReplayMouseAtRecordedPosition = ReplayMouseAtRecordedPosition
+        ReplayMouseAtRecordedPosition = ReplayMouseAtRecordedPosition,
+        MouseRecordMode = MouseRecordMode,
+        MacroCoordinateMode = MacroCoordinateMode,
+        RecordingCountdownEnabled = RecordingCountdownEnabled
     };
 
     internal static MacroDefinition CloneMacro(
@@ -135,6 +147,9 @@ public sealed class MacroPresetConfig
             Name = source.Name,
             DefaultPlaybackMode = source.DefaultPlaybackMode,
             DefaultRepeatCount = source.DefaultRepeatCount,
+            DefaultPlaybackSpeed = MacroDefinition.ClampPlaybackSpeed(source.DefaultPlaybackSpeed),
+            CoordinateMode = source.CoordinateMode,
+            ReferenceWindowProcessName = source.ReferenceWindowProcessName,
             CreatedUtc = source.CreatedUtc,
             Events = source.Events.Select(ev => ev with
             {
@@ -245,6 +260,7 @@ public sealed class PresetConfiguration
             MacroId = mappedMacroId,
             MacroPlaybackMode = source.MacroPlaybackMode,
             MacroRepeatCount = source.MacroRepeatCount,
+            MacroPlaybackSpeed = source.MacroPlaybackSpeed,
             MacroSummary = source.MacroSummary,
             CustomTriggerHotkey = source.CustomTriggerHotkey is null
                 ? null

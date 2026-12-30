@@ -15,6 +15,7 @@ public class MouseSpamEngineServiceTests
         public void SendKeyUp(KeyBinding key) { }
         public void SendMouseDown(MouseButtonKind button) => Events.Enqueue(("Down", button, 0, 0));
         public void SendMouseUp(MouseButtonKind button) => Events.Enqueue(("Up", button, 0, 0));
+        public void SendMouseWheel(int delta, bool isHorizontal = false) => Events.Enqueue(("Wheel", null, delta, isHorizontal ? 1 : 0));
         public void MoveCursor(int x, int y) => Events.Enqueue(("Move", null, x, y));
         public void ReleaseAllHeldKeys() => ReleaseAllCount++;
     }
@@ -25,6 +26,8 @@ public class MouseSpamEngineServiceTests
 
         public IReadOnlyList<WindowInfo> GetOpenWindows() => Array.Empty<WindowInfo>();
         public bool IsTargetWindowFocused(WindowInfo? target) => Focused;
+        public WindowBounds? GetWindowBounds(WindowInfo? target) => null;
+        public WindowBounds? GetForegroundWindowBounds(out string? processName) { processName = null; return null; }
     }
 
     public async Task StartAndStop_SendsPairedMouseClicksAndReleases()
