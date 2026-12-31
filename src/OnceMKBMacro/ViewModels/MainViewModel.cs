@@ -43,6 +43,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly IMouseSpamEngineService _mouseSpamEngine;
     private readonly IMacroRecorderService _macroRecorder;
     private readonly IMacroPlaybackService _macroPlayback;
+    private readonly Func<ISpamEngineService>? _spamEngineFactory;
+    private readonly Func<IMouseSpamEngineService>? _mouseSpamEngineFactory;
+    private readonly Func<IMacroPlaybackService>? _macroPlaybackFactory;
+    private readonly IInputSenderService? _inputSender;
     private readonly IGlobalKeyboardHookService _keyboardHook;
     private readonly IGlobalMouseHookService _mouseHook;
     private readonly IWindowFocusService _windowFocusService;
@@ -120,9 +124,33 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private FavouriteFilterKind _activeFavouriteFilter = FavouriteFilterKind.All;
     private bool _isMultiSelectActive;
     private KeyBinding? _presetTriggerHotkey;
-    private string? _runningKeyboardFavouriteId;
-    private string? _runningMouseFavouriteId;
-    private string? _runningMacroFavouriteId;
+    private sealed class RunningFavouriteSlot
+    {
+        public required FavouriteItem Favourite { get; init; }
+        public ISpamEngineService? SpamEngine { get; init; }
+        public IMouseSpamEngineService? MouseEngine { get; init; }
+        public IMacroPlaybackService? MacroEngine { get; init; }
+        public bool OwnsEngineInstance { get; init; }
+        public Action? StateChangedHandler { get; set; }
+        public Action<long>? CountChangedHandler { get; set; }
+        public Action<int, int?>? IterationChangedHandler { get; set; }
+        public long LastCount { get; set; }
+        public int LastIteration { get; set; }
+        public int? LastTotalIterations { get; set; }
+
+        public bool IsActive =>
+            (SpamEngine?.IsRunning ?? false) ||
+            (MouseEngine?.IsRunning ?? false) ||
+            (MacroEngine?.IsPlaying ?? false);
+
+        public bool IsPausedForFocus =>
+            (SpamEngine?.IsPausedForFocus ?? false) ||
+            (MouseEngine?.IsPausedForFocus ?? false) ||
+            (MacroEngine?.IsPausedForFocus ?? false);
+    }
+
+    private readonly Dictionary<string, RunningFavouriteSlot> _runningFavourites = new();
+    private bool _isResolvingOverlap;
     private FavouriteItem? _selectedFavourite;
     private SelectedPresetDetails? _selectedPresetDetails;
     private MacroDefinition? _selectedMacro;
@@ -167,6 +195,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public event Action? RecordingOverlayStateChanged;
     public event Action<MacroDefinition>? EditSavedMacroRequested;
     public event Action<string, IReadOnlyList<MacroEvent>>? EditDraftMacroRequested;
+    public Func<PresetOverlapConflict, PresetOverlapChoice?>? ResolvePresetOverlapRequested { get; set; }
 
     public MainViewModel(
         Dispatcher dispatcher,
@@ -183,13 +212,21 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         IIconService? iconService = null,
         IProfileManagerService? profileManager = null,
         IPresetShareService? presetShareService = null,
-        IThemeService? themeService = null)
+        IThemeService? themeService = null,
+        Func<ISpamEngineService>? spamEngineFactory = null,
+        Func<IMouseSpamEngineService>? mouseSpamEngineFactory = null,
+        Func<IMacroPlaybackService>? macroPlaybackFactory = null,
+        IInputSenderService? inputSender = null)
     {
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _spamEngine = spamEngine ?? throw new ArgumentNullException(nameof(spamEngine));
         _mouseSpamEngine = mouseSpamEngine ?? throw new ArgumentNullException(nameof(mouseSpamEngine));
         _macroRecorder = macroRecorder ?? throw new ArgumentNullException(nameof(macroRecorder));
         _macroPlayback = macroPlayback ?? throw new ArgumentNullException(nameof(macroPlayback));
+        _spamEngineFactory = spamEngineFactory;
+        _mouseSpamEngineFactory = mouseSpamEngineFactory;
+        _macroPlaybackFactory = macroPlaybackFactory;
+        _inputSender = inputSender;
         _keyboardHook = keyboardHook ?? throw new ArgumentNullException(nameof(keyboardHook));
         _mouseHook = mouseHook ?? throw new ArgumentNullException(nameof(mouseHook));
         _windowFocusService = windowFocusService ?? throw new ArgumentNullException(nameof(windowFocusService));
@@ -1797,8 +1834,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     #region Runtime Status
 
-    public bool IsRunning => _spamEngine.IsRunning || _mouseSpamEngine.IsRunning || _macroPlayback.IsPlaying;
-    public bool IsPausedForFocus => _spamEngine.IsPausedForFocus || _mouseSpamEngine.IsPausedForFocus || _macroPlayback.IsPausedForFocus;
+    public bool IsRunning =>
+        _runningFavourites.Count > 0 ||
+        _spamEngine.IsRunning ||
+        _mouseSpamEngine.IsRunning ||
+        _macroPlayback.IsPlaying;
+
+    public bool IsPausedForFocus =>
+        _runningFavourites.Values.Any(s => s.IsPausedForFocus) ||
+        _spamEngine.IsPausedForFocus ||
+        _mouseSpamEngine.IsPausedForFocus ||
+        _macroPlayback.IsPausedForFocus;
 
     public RuntimeStatusKind StatusKind
     {
@@ -1809,19 +1855,25 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 return RuntimeStatusKind.Recording;
             }
 
-            if (_spamEngine.IsRunning)
+            if (_runningFavourites.Count > 0)
             {
-                return _spamEngine.IsPausedForFocus ? RuntimeStatusKind.WaitingForWindow : RuntimeStatusKind.Running;
+                var activeSlots = _runningFavourites.Values.Where(s => s.IsActive).ToList();
+                if (activeSlots.Count > 0)
+                {
+                    return activeSlots.All(s => s.IsPausedForFocus)
+                        ? RuntimeStatusKind.WaitingForWindow
+                        : RuntimeStatusKind.Running;
+                }
             }
 
-            if (_mouseSpamEngine.IsRunning)
+            var anyPrimaryRunning = _spamEngine.IsRunning || _mouseSpamEngine.IsRunning || _macroPlayback.IsPlaying;
+            if (anyPrimaryRunning)
             {
-                return _mouseSpamEngine.IsPausedForFocus ? RuntimeStatusKind.WaitingForWindow : RuntimeStatusKind.Running;
-            }
-
-            if (_macroPlayback.IsPlaying)
-            {
-                return _macroPlayback.IsPausedForFocus ? RuntimeStatusKind.WaitingForWindow : RuntimeStatusKind.Running;
+                var allPaused =
+                    (!_spamEngine.IsRunning || _spamEngine.IsPausedForFocus) &&
+                    (!_mouseSpamEngine.IsRunning || _mouseSpamEngine.IsPausedForFocus) &&
+                    (!_macroPlayback.IsPlaying || _macroPlayback.IsPausedForFocus);
+                return allPaused ? RuntimeStatusKind.WaitingForWindow : RuntimeStatusKind.Running;
             }
 
             return RuntimeStatusKind.Stopped;
@@ -1862,6 +1914,75 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 return $"Recording actions… press {stopKey} or Stop Recording when done";
             }
 
+            var activeSlots = _runningFavourites.Values.Where(s => s.IsActive).ToList();
+            if (activeSlots.Count > 1)
+            {
+                var previewNames = activeSlots.Take(3).Select(s => s.Favourite.Name).ToList();
+                var suffix = activeSlots.Count > 3 ? $", +{activeSlots.Count - 3} more" : string.Empty;
+                return $"{activeSlots.Count} presets running ({string.Join(", ", previewNames)}{suffix}) — press {_emergencyStopHotkey.DisplayName} for Emergency Stop";
+            }
+
+            if (activeSlots.Count == 1)
+            {
+                var slot = activeSlots[0];
+                var fav = slot.Favourite;
+                var stopKey = fav.CustomTriggerHotkey?.DisplayName ?? _triggerHotkey.DisplayName;
+
+                if (slot.IsPausedForFocus)
+                {
+                    var label = fav.Kind switch
+                    {
+                        FavouriteKind.MousePreset => fav.MouseClickType == MouseClickType.Hold ? "Mouse hold" : "Mouse clicker",
+                        FavouriteKind.Macro => "Macro",
+                        _ => fav.HoldKey ? "Key hold" : "Spammer"
+                    };
+                    return PausedWindowMessage(label);
+                }
+
+                if (fav.Kind is FavouriteKind.KeyOnly or FavouriteKind.SpamPreset)
+                {
+                    var keyLabel = fav.TargetKey?.DisplayName ?? _targetKey.DisplayName;
+                    var isHold = fav.Kind == FavouriteKind.KeyOnly ? _keyboardHoldMode : fav.HoldKey;
+                    if (isHold)
+                    {
+                        return $"[{fav.Name}] Holding '{keyLabel}' down — press {stopKey} to release";
+                    }
+
+                    var (minMs, maxMs) = fav.Kind == FavouriteKind.KeyOnly
+                        ? IntervalCalculator.CalculateEffectiveRange(
+                            EffectiveIntervalMs, _randomOffsetEnabled, ParseNonNegativeInt(_randomOffsetMsText))
+                        : IntervalCalculator.CalculateEffectiveRange(
+                            IntervalCalculator.CalculateEffectiveIntervalMs(fav.Minutes, fav.Seconds, fav.Milliseconds),
+                            fav.RandomOffsetEnabled,
+                            fav.RandomOffsetMs);
+                    var range = minMs == maxMs ? FormatDuration(minMs) : $"{FormatDuration(minMs)} – {FormatDuration(maxMs)}";
+                    return $"[{fav.Name}] Spamming '{keyLabel}' every {range}";
+                }
+
+                if (fav.Kind == FavouriteKind.MousePreset)
+                {
+                    var btnLabel = MouseButtonLabels.GetDisplayName(fav.MouseButton ?? MouseButtonKind.Left);
+                    if (fav.MouseClickType == MouseClickType.Hold)
+                    {
+                        return $"[{fav.Name}] Holding '{btnLabel}' down — press {stopKey} to release";
+                    }
+
+                    var (minMs, maxMs) = IntervalCalculator.CalculateEffectiveRange(
+                        IntervalCalculator.CalculateEffectiveIntervalMs(fav.Minutes, fav.Seconds, fav.Milliseconds),
+                        fav.RandomOffsetEnabled,
+                        fav.RandomOffsetMs);
+                    var range = minMs == maxMs ? FormatDuration(minMs) : $"{FormatDuration(minMs)} – {FormatDuration(maxMs)}";
+                    return $"[{fav.Name}] Clicking '{btnLabel}' every {range}";
+                }
+
+                if (fav.Kind == FavouriteKind.Macro)
+                {
+                    return slot.LastTotalIterations.HasValue
+                        ? $"Playing '{fav.Name}' (pass {slot.LastIteration}/{slot.LastTotalIterations})"
+                        : $"Looping '{fav.Name}' (pass {slot.LastIteration})";
+                }
+            }
+
             var runningEngines = new List<string>();
             if (_spamEngine.IsRunning) runningEngines.Add("Keyboard");
             if (_mouseSpamEngine.IsRunning) runningEngines.Add("Mouse");
@@ -1879,19 +2000,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                     return PausedWindowMessage(_keyboardHoldMode ? "Key hold" : "Spammer");
                 }
 
-                var kbFav = _runningKeyboardFavouriteId is not null
-                    ? Favourites.FirstOrDefault(f => f.Id == _runningKeyboardFavouriteId)
-                    : null;
-                var stopKey = kbFav is not null
-                    ? (kbFav.CustomTriggerHotkey?.DisplayName ?? _triggerHotkey.DisplayName)
-                    : PresetTriggerHotkeyDisplay;
-                var keyLabel = kbFav?.TargetKey?.DisplayName ?? _targetKey.DisplayName;
-                var isHold = kbFav is not null ? kbFav.HoldKey : _keyboardHoldMode;
-                var prefix = kbFav is not null ? $"[{kbFav.Name}] " : string.Empty;
-
-                return isHold
-                    ? $"{prefix}Holding '{keyLabel}' down — press {stopKey} to release"
-                    : $"{prefix}Spamming '{keyLabel}' every {EffectiveRangeSummary}";
+                return _keyboardHoldMode
+                    ? $"Holding '{_targetKey.DisplayName}' down — press {PresetTriggerHotkeyDisplay} to release"
+                    : $"Spamming '{_targetKey.DisplayName}' every {EffectiveRangeSummary}";
             }
 
             if (_mouseSpamEngine.IsRunning)
@@ -1901,23 +2012,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                     return PausedWindowMessage(_selectedMouseClickType == MouseClickType.Hold ? "Mouse hold" : "Mouse clicker");
                 }
 
-                var mFav = _runningMouseFavouriteId is not null
-                    ? Favourites.FirstOrDefault(f => f.Id == _runningMouseFavouriteId)
-                    : null;
-                var stopKey = mFav is not null
-                    ? (mFav.CustomTriggerHotkey?.DisplayName ?? _triggerHotkey.DisplayName)
-                    : PresetTriggerHotkeyDisplay;
-                var btnLabel = mFav is not null
-                    ? MouseButtonLabels.GetDisplayName(mFav.MouseButton ?? MouseButtonKind.Left)
-                    : _selectedMouseButtonOption.DisplayName;
-                var isHold = mFav is not null
-                    ? mFav.MouseClickType == MouseClickType.Hold
-                    : _selectedMouseClickType == MouseClickType.Hold;
-                var prefix = mFav is not null ? $"[{mFav.Name}] " : string.Empty;
-
-                return isHold
-                    ? $"{prefix}Holding '{btnLabel}' down — press {stopKey} to release"
-                    : $"{prefix}Clicking '{btnLabel}' every {MouseEffectiveRangeSummary}";
+                return _selectedMouseClickType == MouseClickType.Hold
+                    ? $"Holding '{_selectedMouseButtonOption.DisplayName}' down — press {PresetTriggerHotkeyDisplay} to release"
+                    : $"Clicking '{_selectedMouseButtonOption.DisplayName}' every {MouseEffectiveRangeSummary}";
             }
 
             if (_macroPlayback.IsPlaying)
@@ -1927,10 +2024,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                     return PausedWindowMessage("Macro");
                 }
 
-                var macFav = _runningMacroFavouriteId is not null
-                    ? Favourites.FirstOrDefault(f => f.Id == _runningMacroFavouriteId)
-                    : null;
-                var macroName = macFav?.Name ?? _selectedMacro?.Name ?? "macro";
+                var macroName = _selectedMacro?.Name ?? "macro";
                 return _playbackTotalIterations.HasValue
                     ? $"Playing '{macroName}' (pass {_playbackIteration}/{_playbackTotalIterations})"
                     : $"Looping '{macroName}' (pass {_playbackIteration})";
@@ -1976,7 +2070,14 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
             if (IsRunning)
             {
-                return $"Stop ({_triggerHotkey.DisplayName})";
+                return _runningFavourites.Count > 1
+                    ? $"Stop All ({_triggerHotkey.DisplayName})"
+                    : $"Stop ({_triggerHotkey.DisplayName})";
+            }
+
+            if (_isMultiSelectActive && ActiveFavouritesCount > 1)
+            {
+                return $"Start All ({ActiveFavouritesCount})";
             }
 
             return _activeMode == AppWorkMode.MacroRecorder
@@ -2019,6 +2120,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             if (_macroRecorder.IsRecording)
             {
                 return $"{_recordingPressCount} inputs recorded";
+            }
+
+            if (_runningFavourites.Count > 1)
+            {
+                return $"{_runningFavourites.Count} active presets";
             }
 
             if (_macroPlayback.IsPlaying)
@@ -2239,9 +2345,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
 
         _draftEvents = null;
-        _runningKeyboardFavouriteId = null;
-        _runningMouseFavouriteId = null;
-        _runningMacroFavouriteId = null;
         PresetTriggerHotkey = SelectedFavourite?.CustomTriggerHotkey;
         RefreshAllFavouriteTriggerBadges();
         RefreshRunningFavouriteFlags();
@@ -3313,20 +3416,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
             if (ReferenceEquals(_selectedFavourite, item))
             {
-                var nextActive = Favourites.FirstOrDefault(f => f.IsSelected);
-                _selectedFavourite = nextActive;
-                OnPropertyChanged(nameof(SelectedFavourite));
-
-                if (nextActive is not null && TryHydrateEditorFromFavourite(nextActive, out var nextMacro))
-                {
-                    PresetTriggerHotkey = nextActive.CustomTriggerHotkey;
-                    SelectedPresetDetails = PresetDetailFormatter.BuildDetails(nextActive, nextMacro, _replayMouseAtRecordedPosition);
-                }
-                else
-                {
-                    PresetTriggerHotkey = null;
-                    SelectedPresetDetails = null;
-                }
+                RecomputeSelectedFavouriteAfterDeselect();
             }
 
             RefreshRunningFavouriteFlags();
@@ -3335,6 +3425,59 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             NotifyStatusProperties();
             SaveSettingsNow();
             return;
+        }
+
+        if (item.Kind == FavouriteKind.Macro && SavedMacros.All(m => m.Id != item.MacroId))
+        {
+            ValidationMessage = $"Macro for favourite '{item.Name}' no longer exists.";
+            return;
+        }
+
+        var existingActive = GetCurrentlySelectedOrRunningFavourites(excludeId: item.Id);
+        var conflict = PresetOverlapDetector.FindConflict(
+            existingActive,
+            item,
+            SavedMacros,
+            "Cannot select overlapping presets together in Multi-Active mode.");
+
+        if (conflict is not null)
+        {
+            var choice = PromptOverlapResolution(conflict);
+            switch (choice)
+            {
+                case PresetOverlapChoice.KeepExisting:
+                    ValidationMessage = null;
+                    return;
+
+                case PresetOverlapChoice.KeepIncoming:
+                    foreach (var ex in conflict.ExistingPresets)
+                    {
+                        ex.IsSelected = false;
+                        StopEngineForFavourite(ex.Id);
+                    }
+                    ValidationMessage = null;
+                    break;
+
+                case PresetOverlapChoice.KeepNone:
+                    foreach (var ex in conflict.ExistingPresets)
+                    {
+                        ex.IsSelected = false;
+                        StopEngineForFavourite(ex.Id);
+                    }
+                    item.IsSelected = false;
+                    RecomputeSelectedFavouriteAfterDeselect();
+                    ValidationMessage = null;
+                    RefreshRunningFavouriteFlags();
+                    SyncCustomHotkeysToHook();
+                    NotifyMultiSelectProperties();
+                    NotifyStatusProperties();
+                    SaveSettingsNow();
+                    return;
+
+                default:
+                    ValidationMessage = FormatOverlapBlockedMessage(conflict);
+                    return;
+            }
         }
 
         if (!TryHydrateEditorFromFavourite(item, out var linkedMacro))
@@ -3348,10 +3491,73 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         PresetTriggerHotkey = item.CustomTriggerHotkey;
         SelectedPresetDetails = PresetDetailFormatter.BuildDetails(item, linkedMacro, _replayMouseAtRecordedPosition);
         ValidateFocusSelection();
+        RefreshRunningFavouriteFlags();
         SyncCustomHotkeysToHook();
         NotifyMultiSelectProperties();
         NotifyStatusProperties();
         SaveSettingsNow();
+    }
+
+    private void RecomputeSelectedFavouriteAfterDeselect()
+    {
+        var nextActive = Favourites.FirstOrDefault(f => f.IsSelected);
+        _selectedFavourite = nextActive;
+        OnPropertyChanged(nameof(SelectedFavourite));
+
+        if (nextActive is not null && TryHydrateEditorFromFavourite(nextActive, out var nextMacro))
+        {
+            PresetTriggerHotkey = nextActive.CustomTriggerHotkey;
+            SelectedPresetDetails = PresetDetailFormatter.BuildDetails(nextActive, nextMacro, _replayMouseAtRecordedPosition);
+        }
+        else
+        {
+            PresetTriggerHotkey = null;
+            SelectedPresetDetails = null;
+        }
+    }
+
+    private List<FavouriteItem> GetCurrentlySelectedOrRunningFavourites(string? excludeId = null)
+    {
+        var result = new List<FavouriteItem>();
+        var seenIds = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var fav in Favourites)
+        {
+            if (fav.IsSelected && fav.Id != excludeId && seenIds.Add(fav.Id))
+            {
+                result.Add(fav);
+            }
+        }
+
+        foreach (var slot in _runningFavourites.Values)
+        {
+            if (slot.Favourite.Id != excludeId && seenIds.Add(slot.Favourite.Id))
+            {
+                result.Add(slot.Favourite);
+            }
+        }
+
+        return result;
+    }
+
+    private static string FormatOverlapBlockedMessage(PresetOverlapConflict conflict)
+    {
+        var existingNames = string.Join(", ", conflict.ExistingPresets.Select(p => $"'{p.Name}'"));
+        var inputs = string.Join(", ", conflict.OverlappingInputLabels);
+        return $"Blocked: '{conflict.IncomingPreset.Name}' overlaps with {existingNames} on {inputs}.";
+    }
+
+    private PresetOverlapChoice? PromptOverlapResolution(PresetOverlapConflict conflict)
+    {
+        _isResolvingOverlap = true;
+        try
+        {
+            return ResolvePresetOverlapRequested?.Invoke(conflict);
+        }
+        finally
+        {
+            _isResolvingOverlap = false;
+        }
     }
 
     private bool TryHydrateEditorFromFavourite(FavouriteItem item, out MacroDefinition? linkedMacro)
@@ -3474,32 +3680,147 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void StopEngineForFavourite(string favouriteId)
     {
-        if (_runningKeyboardFavouriteId == favouriteId)
+        if (_runningFavourites.TryGetValue(favouriteId, out var slot))
         {
-            if (_spamEngine.IsRunning)
+            StopAndCleanupSlot(slot, isEmergency: false);
+        }
+    }
+
+    private void StopAndCleanupSlot(RunningFavouriteSlot slot, bool isEmergency = false)
+    {
+        _runningFavourites.Remove(slot.Favourite.Id);
+
+        if (slot.SpamEngine is not null)
+        {
+            if (slot.SpamEngine.IsRunning || isEmergency)
             {
-                _spamEngine.Stop();
+                slot.SpamEngine.Stop(isEmergency);
             }
-            _runningKeyboardFavouriteId = null;
+        }
+        else if (slot.MouseEngine is not null)
+        {
+            if (slot.MouseEngine.IsRunning || isEmergency)
+            {
+                slot.MouseEngine.Stop(isEmergency);
+            }
+        }
+        else if (slot.MacroEngine is not null)
+        {
+            if (slot.MacroEngine.IsPlaying || isEmergency)
+            {
+                slot.MacroEngine.Stop(isEmergency);
+            }
         }
 
-        if (_runningMouseFavouriteId == favouriteId)
+        DetachAndDisposeIfOwned(slot);
+    }
+
+    private static void DetachAndDisposeIfOwned(RunningFavouriteSlot slot)
+    {
+        if (!slot.OwnsEngineInstance)
         {
-            if (_mouseSpamEngine.IsRunning)
-            {
-                _mouseSpamEngine.Stop();
-            }
-            _runningMouseFavouriteId = null;
+            return;
         }
 
-        if (_runningMacroFavouriteId == favouriteId)
+        if (slot.SpamEngine is not null)
         {
-            if (_macroPlayback.IsPlaying)
-            {
-                _macroPlayback.Stop();
-            }
-            _runningMacroFavouriteId = null;
+            if (slot.StateChangedHandler is not null) slot.SpamEngine.StateChanged -= slot.StateChangedHandler;
+            if (slot.CountChangedHandler is not null) slot.SpamEngine.PressCountChanged -= slot.CountChangedHandler;
+            slot.SpamEngine.Dispose();
         }
+        else if (slot.MouseEngine is not null)
+        {
+            if (slot.StateChangedHandler is not null) slot.MouseEngine.StateChanged -= slot.StateChangedHandler;
+            if (slot.CountChangedHandler is not null) slot.MouseEngine.ClickCountChanged -= slot.CountChangedHandler;
+            slot.MouseEngine.Dispose();
+        }
+        else if (slot.MacroEngine is not null)
+        {
+            if (slot.StateChangedHandler is not null) slot.MacroEngine.StateChanged -= slot.StateChangedHandler;
+            if (slot.IterationChangedHandler is not null) slot.MacroEngine.IterationChanged -= slot.IterationChangedHandler;
+            slot.MacroEngine.Dispose();
+        }
+    }
+
+    private ISpamEngineService? AcquireSpamEngine(out bool ownsInstance)
+    {
+        var primaryInUse = _spamEngine.IsRunning ||
+            _runningFavourites.Values.Any(s => ReferenceEquals(s.SpamEngine, _spamEngine));
+        if (!primaryInUse)
+        {
+            ownsInstance = false;
+            return _spamEngine;
+        }
+
+        if (_spamEngineFactory is not null)
+        {
+            ownsInstance = true;
+            return _spamEngineFactory();
+        }
+
+        if (_inputSender is not null)
+        {
+            ownsInstance = true;
+            return new SpamEngineService(_inputSender, _windowFocusService);
+        }
+
+        ownsInstance = false;
+        ValidationMessage = "Multiple simultaneous keyboard presets require an engine factory.";
+        return null;
+    }
+
+    private IMouseSpamEngineService? AcquireMouseEngine(out bool ownsInstance)
+    {
+        var primaryInUse = _mouseSpamEngine.IsRunning ||
+            _runningFavourites.Values.Any(s => ReferenceEquals(s.MouseEngine, _mouseSpamEngine));
+        if (!primaryInUse)
+        {
+            ownsInstance = false;
+            return _mouseSpamEngine;
+        }
+
+        if (_mouseSpamEngineFactory is not null)
+        {
+            ownsInstance = true;
+            return _mouseSpamEngineFactory();
+        }
+
+        if (_inputSender is not null)
+        {
+            ownsInstance = true;
+            return new MouseSpamEngineService(_inputSender, _windowFocusService);
+        }
+
+        ownsInstance = false;
+        ValidationMessage = "Multiple simultaneous mouse presets require an engine factory.";
+        return null;
+    }
+
+    private IMacroPlaybackService? AcquireMacroEngine(out bool ownsInstance)
+    {
+        var primaryInUse = _macroPlayback.IsPlaying ||
+            _runningFavourites.Values.Any(s => ReferenceEquals(s.MacroEngine, _macroPlayback));
+        if (!primaryInUse)
+        {
+            ownsInstance = false;
+            return _macroPlayback;
+        }
+
+        if (_macroPlaybackFactory is not null)
+        {
+            ownsInstance = true;
+            return _macroPlaybackFactory();
+        }
+
+        if (_inputSender is not null)
+        {
+            ownsInstance = true;
+            return new MacroPlaybackService(_inputSender, _windowFocusService);
+        }
+
+        ownsInstance = false;
+        ValidationMessage = "Multiple simultaneous macros require an engine factory.";
+        return null;
     }
 
     private void ApplyMatchedWindow(string? processName)
@@ -3848,9 +4169,83 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         ArgumentNullException.ThrowIfNull(updatedEvents);
 
         macro.Events = updatedEvents.ToList();
-        foreach (var fav in Favourites.Where(f => f.Kind == FavouriteKind.Macro && f.MacroId == macro.Id))
+        var affectedFavs = Favourites.Where(f => f.Kind == FavouriteKind.Macro && f.MacroId == macro.Id).ToList();
+        foreach (var fav in affectedFavs)
         {
             fav.MacroSummary = macro.Summary;
+        }
+
+        var activeAffected = affectedFavs.Where(f => f.IsSelected || _runningFavourites.ContainsKey(f.Id)).ToList();
+        var selectionChanged = false;
+        foreach (var editedFav in activeAffected)
+        {
+            if (!editedFav.IsSelected && !_runningFavourites.ContainsKey(editedFav.Id))
+            {
+                continue;
+            }
+
+            var others = GetCurrentlySelectedOrRunningFavourites(excludeId: editedFav.Id);
+            var conflict = PresetOverlapDetector.FindConflict(
+                others,
+                editedFav,
+                SavedMacros,
+                $"Editing macro '{macro.Name}' introduced an overlapping input with another active/selected preset.");
+
+            if (conflict is not null)
+            {
+                foreach (var ex in conflict.ExistingPresets)
+                {
+                    StopEngineForFavourite(ex.Id);
+                }
+                StopEngineForFavourite(editedFav.Id);
+
+                var choice = PromptOverlapResolution(conflict);
+                switch (choice)
+                {
+                    case PresetOverlapChoice.KeepExisting:
+                        editedFav.IsSelected = false;
+                        selectionChanged = true;
+                        ValidationMessage = null;
+                        break;
+
+                    case PresetOverlapChoice.KeepIncoming:
+                        foreach (var ex in conflict.ExistingPresets)
+                        {
+                            ex.IsSelected = false;
+                        }
+                        selectionChanged = true;
+                        ValidationMessage = null;
+                        break;
+
+                    case PresetOverlapChoice.KeepNone:
+                        foreach (var ex in conflict.ExistingPresets)
+                        {
+                            ex.IsSelected = false;
+                        }
+                        editedFav.IsSelected = false;
+                        selectionChanged = true;
+                        ValidationMessage = null;
+                        break;
+
+                    default:
+                        editedFav.IsSelected = false;
+                        selectionChanged = true;
+                        ValidationMessage = FormatOverlapBlockedMessage(conflict);
+                        break;
+                }
+            }
+        }
+
+        if (selectionChanged)
+        {
+            if (_selectedFavourite is not { IsSelected: true })
+            {
+                RecomputeSelectedFavouriteAfterDeselect();
+            }
+
+            RefreshRunningFavouriteFlags();
+            SyncCustomHotkeysToHook();
+            NotifyMultiSelectProperties();
         }
 
         RefreshSelectedMacroDetailsIfApplicable();
@@ -3906,17 +4301,40 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             _macroPlaybackSpeed);
         macroFav.RefreshTriggerDisplay(_triggerHotkey.DisplayName);
         Favourites.Insert(0, macroFav);
-        SelectedFavourite = macroFav;
-        SelectedPresetDetails = PresetDetailFormatter.BuildDetails(macroFav, macro, _replayMouseAtRecordedPosition, _macroPlaybackSpeed);
+
+        var skipAutoSelectForOverlap = false;
+        if (_isMultiSelectActive)
+        {
+            var existingActive = GetCurrentlySelectedOrRunningFavourites(excludeId: macroFav.Id);
+            var overlap = PresetOverlapDetector.FindConflict(
+                existingActive,
+                macroFav,
+                SavedMacros,
+                "Recorded macro overlaps with an already selected preset.");
+            if (overlap is not null)
+            {
+                skipAutoSelectForOverlap = true;
+                macroFav.IsSelected = false;
+                ValidationMessage = $"Saved '{macroFav.Name}', but left it unselected because it overlaps with {string.Join(", ", overlap.ExistingPresets.Select(p => $"'{p.Name}'"))} on {string.Join(", ", overlap.OverlappingInputLabels)}.";
+            }
+        }
+
+        if (!skipAutoSelectForOverlap)
+        {
+            SelectedFavourite = macroFav;
+            SelectedPresetDetails = PresetDetailFormatter.BuildDetails(macroFav, macro, _replayMouseAtRecordedPosition, _macroPlaybackSpeed);
+            ValidationMessage = null;
+        }
+
         _draftEvents = null;
         NewMacroName = string.Empty;
-        ValidationMessage = null;
 
         RefreshFilteredFavourites();
         SyncCustomHotkeysToHook();
         NotifyRecordingProperties();
         NotifyMacroCollectionProperties();
         NotifyFavouritesProperties();
+        NotifyMultiSelectProperties();
         NotifyStatusProperties();
         SaveSettingsNow();
     }
@@ -3960,6 +4378,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         if (macro is null)
         {
             return;
+        }
+
+        foreach (var slot in _runningFavourites.Values.Where(s => s.Favourite.Kind == FavouriteKind.Macro && s.Favourite.MacroId == macro.Id).ToList())
+        {
+            StopAndCleanupSlot(slot);
         }
 
         if (_macroPlayback.IsPlaying && ReferenceEquals(_selectedMacro, macro))
@@ -4038,7 +4461,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
 
-        if (_spamEngine.IsRunning || _mouseSpamEngine.IsRunning || _macroPlayback.IsPlaying)
+        if (IsRunning)
         {
             StopAllActiveOperations();
             if (_soundOnToggle)
@@ -4046,6 +4469,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 _soundFeedback.PlayStopCue();
             }
             return;
+        }
+
+        if (_isMultiSelectActive)
+        {
+            var selected = Favourites.Where(f => f.IsSelected).ToList();
+            if (selected.Count > 0)
+            {
+                StartFavouritesWithOverlapCheck(selected);
+                return;
+            }
         }
 
         var targetWindow = ResolveTargetWindowForExecution();
@@ -4134,6 +4567,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             StopMacroRecording();
         }
 
+        foreach (var slot in _runningFavourites.Values.ToList())
+        {
+            StopAndCleanupSlot(slot, isEmergency);
+        }
+
         if (_spamEngine.IsRunning || isEmergency)
         {
             _spamEngine.Stop(isEmergency);
@@ -4149,10 +4587,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             _macroPlayback.Stop(isEmergency);
         }
 
-        _runningKeyboardFavouriteId = null;
-        _runningMouseFavouriteId = null;
-        _runningMacroFavouriteId = null;
+        _inputSender?.ReleaseAllHeldKeys();
+
         RefreshRunningFavouriteFlags();
+        NotifyStatusProperties();
     }
 
     private void BeginCapture(KeyAssignmentRole role)
@@ -4382,6 +4820,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void HandleTriggerKey(KeyBinding pressedKey)
     {
+        if (_isResolvingOverlap)
+        {
+            return;
+        }
+
         if (IsCapturingAny)
         {
             CancelCapture();
@@ -4411,112 +4854,28 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         if (matchingActiveFavourites.Count > 0)
         {
-            bool startedAny = false;
-            bool stoppedAny = false;
+            var runningMatches = matchingActiveFavourites
+                .Where(f => _runningFavourites.ContainsKey(f.Id))
+                .ToList();
 
-            foreach (var fav in matchingActiveFavourites)
+            if (runningMatches.Count > 0)
             {
-                switch (fav.Kind)
+                foreach (var fav in runningMatches)
                 {
-                    case FavouriteKind.KeyOnly:
-                    case FavouriteKind.SpamPreset:
-                        if (_spamEngine.IsRunning && _runningKeyboardFavouriteId == fav.Id)
-                        {
-                            _spamEngine.Stop();
-                            _runningKeyboardFavouriteId = null;
-                            stoppedAny = true;
-                        }
-                        else
-                        {
-                            var kbConfig = BuildSpamConfigFromFavourite(fav);
-                            if (kbConfig is not null)
-                            {
-                                ValidationMessage = null;
-                                _runningKeyboardFavouriteId = fav.Id;
-                                _spamEngine.Start(kbConfig);
-                                startedAny = true;
-                            }
-                        }
-                        break;
-
-                    case FavouriteKind.MousePreset:
-                        if (_mouseSpamEngine.IsRunning && _runningMouseFavouriteId == fav.Id)
-                        {
-                            _mouseSpamEngine.Stop();
-                            _runningMouseFavouriteId = null;
-                            stoppedAny = true;
-                        }
-                        else
-                        {
-                            var mouseConfig = BuildMouseSpamConfigFromFavourite(fav);
-                            if (mouseConfig is not null)
-                            {
-                                ValidationMessage = null;
-                                _runningMouseFavouriteId = fav.Id;
-                                _mouseSpamEngine.Start(mouseConfig);
-                                startedAny = true;
-                            }
-                        }
-                        break;
-
-                    case FavouriteKind.Macro:
-                        if (_macroPlayback.IsPlaying && _runningMacroFavouriteId == fav.Id)
-                        {
-                            _macroPlayback.Stop();
-                            _runningMacroFavouriteId = null;
-                            stoppedAny = true;
-                        }
-                        else
-                        {
-                            var macro = SavedMacros.FirstOrDefault(m => m.Id == fav.MacroId);
-                            if (macro is null)
-                            {
-                                ValidationMessage = $"Macro for favourite '{fav.Name}' no longer exists.";
-                            }
-                            else
-                            {
-                                var targetWindow = ResolveTargetWindowForExecution();
-                                if (_onlyWhenWindowFocused && targetWindow is null)
-                                {
-                                    ValidationMessage = "Select a target window or uncheck 'Only send when selected window is focused'.";
-                                }
-                                else
-                                {
-                                    ValidationMessage = null;
-                                    var mode = fav.MacroPlaybackMode ?? macro.DefaultPlaybackMode;
-                                    var repeatCount = Math.Max(1, fav.MacroRepeatCount ?? macro.DefaultRepeatCount);
-                                    var speed = fav.MacroPlaybackSpeed ?? macro.DefaultPlaybackSpeed;
-                                    _runningMacroFavouriteId = fav.Id;
-                                    _macroPlayback.Start(new MacroPlaybackConfig(
-                                        macro,
-                                        mode,
-                                        repeatCount,
-                                        _onlyWhenWindowFocused,
-                                        targetWindow,
-                                        _replayMouseAtRecordedPosition,
-                                        speed));
-                                    startedAny = true;
-                                }
-                            }
-                        }
-                        break;
+                    StopEngineForFavourite(fav.Id);
                 }
-            }
 
-            RefreshRunningFavouriteFlags();
-            if (_soundOnToggle)
-            {
-                if (startedAny)
-                {
-                    _soundFeedback.PlayStartCue();
-                }
-                else if (stoppedAny)
+                RefreshRunningFavouriteFlags();
+                if (_soundOnToggle)
                 {
                     _soundFeedback.PlayStopCue();
                 }
+
+                NotifyStatusProperties();
+                return;
             }
 
-            NotifyStatusProperties();
+            StartFavouritesWithOverlapCheck(matchingActiveFavourites);
             return;
         }
 
@@ -4527,6 +4886,275 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             {
                 ToggleStartStop();
             }
+        }
+    }
+
+    private bool StartFavouritesWithOverlapCheck(List<FavouriteItem> candidates)
+    {
+        var pending = candidates.ToList();
+        var selectionChanged = false;
+
+        while (true)
+        {
+            PresetOverlapConflict? foundConflict = null;
+            var acceptedSoFar = new List<FavouriteItem>();
+
+            foreach (var candidate in pending)
+            {
+                var compareAgainst = new List<FavouriteItem>(acceptedSoFar);
+                var seenIds = new HashSet<string>(compareAgainst.Select(f => f.Id), StringComparer.Ordinal);
+                foreach (var slot in _runningFavourites.Values)
+                {
+                    if (seenIds.Add(slot.Favourite.Id))
+                    {
+                        compareAgainst.Add(slot.Favourite);
+                    }
+                }
+
+                foundConflict = PresetOverlapDetector.FindConflict(
+                    compareAgainst,
+                    candidate,
+                    SavedMacros,
+                    "Cannot start overlapping presets at the same time.");
+
+                if (foundConflict is not null)
+                {
+                    break;
+                }
+
+                acceptedSoFar.Add(candidate);
+            }
+
+            if (foundConflict is null)
+            {
+                break;
+            }
+
+            var choice = PromptOverlapResolution(foundConflict);
+            switch (choice)
+            {
+                case PresetOverlapChoice.KeepExisting:
+                    foundConflict.IncomingPreset.IsSelected = false;
+                    pending.RemoveAll(f => f.Id == foundConflict.IncomingPreset.Id);
+                    selectionChanged = true;
+                    break;
+
+                case PresetOverlapChoice.KeepIncoming:
+                    foreach (var ex in foundConflict.ExistingPresets)
+                    {
+                        StopEngineForFavourite(ex.Id);
+                        ex.IsSelected = false;
+                        pending.RemoveAll(f => f.Id == ex.Id);
+                    }
+                    selectionChanged = true;
+                    break;
+
+                case PresetOverlapChoice.KeepNone:
+                    foreach (var ex in foundConflict.ExistingPresets)
+                    {
+                        StopEngineForFavourite(ex.Id);
+                        ex.IsSelected = false;
+                        pending.RemoveAll(f => f.Id == ex.Id);
+                    }
+                    foundConflict.IncomingPreset.IsSelected = false;
+                    pending.RemoveAll(f => f.Id == foundConflict.IncomingPreset.Id);
+                    selectionChanged = true;
+                    break;
+
+                default:
+                    ValidationMessage = FormatOverlapBlockedMessage(foundConflict);
+                    RefreshRunningFavouriteFlags();
+                    NotifyStatusProperties();
+                    return false;
+            }
+        }
+
+        if (selectionChanged)
+        {
+            if (_selectedFavourite is not { IsSelected: true })
+            {
+                RecomputeSelectedFavouriteAfterDeselect();
+            }
+
+            SyncCustomHotkeysToHook();
+            NotifyMultiSelectProperties();
+            SaveSettingsNow();
+        }
+
+        var startedAny = false;
+        foreach (var fav in pending)
+        {
+            if (TryStartFavourite(fav))
+            {
+                startedAny = true;
+            }
+        }
+
+        RefreshRunningFavouriteFlags();
+        if (startedAny && _soundOnToggle)
+        {
+            _soundFeedback.PlayStartCue();
+        }
+
+        NotifyStatusProperties();
+        return startedAny;
+    }
+
+    private bool TryStartFavourite(FavouriteItem fav)
+    {
+        if (_runningFavourites.ContainsKey(fav.Id))
+        {
+            return false;
+        }
+
+        switch (fav.Kind)
+        {
+            case FavouriteKind.KeyOnly:
+            case FavouriteKind.SpamPreset:
+            {
+                var kbConfig = BuildSpamConfigFromFavourite(fav);
+                if (kbConfig is null)
+                {
+                    return false;
+                }
+
+                var engine = AcquireSpamEngine(out var owns);
+                if (engine is null)
+                {
+                    return false;
+                }
+
+                var slot = new RunningFavouriteSlot
+                {
+                    Favourite = fav,
+                    SpamEngine = engine,
+                    OwnsEngineInstance = owns
+                };
+
+                if (owns)
+                {
+                    slot.StateChangedHandler = () => OnAnyEngineStateChanged();
+                    slot.CountChangedHandler = count =>
+                    {
+                        slot.LastCount = count;
+                        _dispatcher.BeginInvoke(() => OnPropertyChanged(nameof(ActivityCounterLabel)));
+                    };
+                    engine.StateChanged += slot.StateChangedHandler;
+                    engine.PressCountChanged += slot.CountChangedHandler;
+                }
+
+                ValidationMessage = null;
+                _runningFavourites[fav.Id] = slot;
+                engine.Start(kbConfig);
+                return true;
+            }
+
+            case FavouriteKind.MousePreset:
+            {
+                var mouseConfig = BuildMouseSpamConfigFromFavourite(fav);
+                if (mouseConfig is null)
+                {
+                    return false;
+                }
+
+                var engine = AcquireMouseEngine(out var owns);
+                if (engine is null)
+                {
+                    return false;
+                }
+
+                var slot = new RunningFavouriteSlot
+                {
+                    Favourite = fav,
+                    MouseEngine = engine,
+                    OwnsEngineInstance = owns
+                };
+
+                if (owns)
+                {
+                    slot.StateChangedHandler = () => OnAnyEngineStateChanged();
+                    slot.CountChangedHandler = count =>
+                    {
+                        slot.LastCount = count;
+                        _dispatcher.BeginInvoke(() => OnPropertyChanged(nameof(ActivityCounterLabel)));
+                    };
+                    engine.StateChanged += slot.StateChangedHandler;
+                    engine.ClickCountChanged += slot.CountChangedHandler;
+                }
+
+                ValidationMessage = null;
+                _runningFavourites[fav.Id] = slot;
+                engine.Start(mouseConfig);
+                return true;
+            }
+
+            case FavouriteKind.Macro:
+            {
+                var macro = SavedMacros.FirstOrDefault(m => m.Id == fav.MacroId);
+                if (macro is null)
+                {
+                    ValidationMessage = $"Macro for favourite '{fav.Name}' no longer exists.";
+                    return false;
+                }
+
+                var targetWindow = ResolveTargetWindowForExecution();
+                if (_onlyWhenWindowFocused && targetWindow is null)
+                {
+                    ValidationMessage = "Select a target window or uncheck 'Only send when selected window is focused'.";
+                    return false;
+                }
+
+                var engine = AcquireMacroEngine(out var owns);
+                if (engine is null)
+                {
+                    return false;
+                }
+
+                var mode = fav.MacroPlaybackMode ?? macro.DefaultPlaybackMode;
+                var repeatCount = Math.Max(1, fav.MacroRepeatCount ?? macro.DefaultRepeatCount);
+                var speed = fav.MacroPlaybackSpeed ?? macro.DefaultPlaybackSpeed;
+                var slot = new RunningFavouriteSlot
+                {
+                    Favourite = fav,
+                    MacroEngine = engine,
+                    OwnsEngineInstance = owns,
+                    LastIteration = 0,
+                    LastTotalIterations = mode switch
+                    {
+                        MacroPlaybackMode.Once => 1,
+                        MacroPlaybackMode.RepeatCount => repeatCount,
+                        _ => null
+                    }
+                };
+
+                if (owns)
+                {
+                    slot.StateChangedHandler = () => OnAnyEngineStateChanged();
+                    slot.IterationChangedHandler = (current, total) =>
+                    {
+                        slot.LastIteration = current;
+                        slot.LastTotalIterations = total;
+                        _dispatcher.BeginInvoke(NotifyStatusProperties);
+                    };
+                    engine.StateChanged += slot.StateChangedHandler;
+                    engine.IterationChanged += slot.IterationChangedHandler;
+                }
+
+                ValidationMessage = null;
+                _runningFavourites[fav.Id] = slot;
+                engine.Start(new MacroPlaybackConfig(
+                    macro,
+                    mode,
+                    repeatCount,
+                    _onlyWhenWindowFocused,
+                    targetWindow,
+                    _replayMouseAtRecordedPosition,
+                    speed));
+                return true;
+            }
+
+            default:
+                return false;
         }
     }
 
@@ -4635,16 +5263,18 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void OnEngineStateChanged()
     {
+        OnAnyEngineStateChanged();
+    }
+
+    private void OnAnyEngineStateChanged()
+    {
         _dispatcher.BeginInvoke(() =>
         {
-            if (!_spamEngine.IsRunning)
+            var finishedSlots = _runningFavourites.Values.Where(s => !s.IsActive).ToList();
+            foreach (var slot in finishedSlots)
             {
-                _runningKeyboardFavouriteId = null;
-            }
-
-            if (!_mouseSpamEngine.IsRunning)
-            {
-                _runningMouseFavouriteId = null;
+                _runningFavourites.Remove(slot.Favourite.Id);
+                DetachAndDisposeIfOwned(slot);
             }
 
             RefreshRunningFavouriteFlags();
@@ -4685,16 +5315,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void OnMacroPlaybackStateChanged()
     {
-        _dispatcher.BeginInvoke(() =>
-        {
-            if (!_macroPlayback.IsPlaying)
-            {
-                _runningMacroFavouriteId = null;
-            }
-
-            RefreshRunningFavouriteFlags();
-            NotifyStatusProperties();
-        });
+        OnAnyEngineStateChanged();
     }
 
     private void OnMacroPlaybackIterationChanged(int currentIteration, int? totalIterations)
@@ -4703,6 +5324,14 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             _playbackIteration = currentIteration;
             _playbackTotalIterations = totalIterations;
+
+            var primarySlot = _runningFavourites.Values.FirstOrDefault(s => ReferenceEquals(s.MacroEngine, _macroPlayback));
+            if (primarySlot is not null)
+            {
+                primarySlot.LastIteration = currentIteration;
+                primarySlot.LastTotalIterations = totalIterations;
+            }
+
             NotifyStatusProperties();
         });
     }
@@ -4817,7 +5446,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void PushLiveConfigIfRunning()
     {
-        if (_spamEngine.IsRunning)
+        if (_spamEngine.IsRunning && _runningFavourites.Count == 0)
         {
             _spamEngine.UpdateConfig(BuildSpamConfig());
         }
@@ -4825,7 +5454,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void PushLiveMouseConfigIfRunning()
     {
-        if (_mouseSpamEngine.IsRunning)
+        if (_mouseSpamEngine.IsRunning && _runningFavourites.Count == 0)
         {
             _mouseSpamEngine.UpdateConfig(BuildMouseSpamConfig());
         }
@@ -4976,9 +5605,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         foreach (var fav in Favourites)
         {
-            fav.IsRunning = (_spamEngine.IsRunning && _runningKeyboardFavouriteId == fav.Id)
-                            || (_mouseSpamEngine.IsRunning && _runningMouseFavouriteId == fav.Id)
-                            || (_macroPlayback.IsPlaying && _runningMacroFavouriteId == fav.Id);
+            fav.IsRunning = _runningFavourites.ContainsKey(fav.Id);
         }
     }
 
@@ -5125,9 +5752,14 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _applicationDetection.ForegroundAppChanged -= OnForegroundAppChanged;
 
         _applicationDetection.Dispose();
+        foreach (var slot in _runningFavourites.Values.ToList())
+        {
+            StopAndCleanupSlot(slot, isEmergency: true);
+        }
         _spamEngine.Dispose();
         _mouseSpamEngine.Dispose();
         _macroPlayback.Dispose();
+        _inputSender?.ReleaseAllHeldKeys();
         _keyboardHook.Dispose();
         _mouseHook.Dispose();
     }

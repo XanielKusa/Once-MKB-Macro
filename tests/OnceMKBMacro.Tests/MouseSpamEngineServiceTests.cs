@@ -55,7 +55,7 @@ public class MouseSpamEngineServiceTests
         engine.Stop();
 
         TestAssert.False(engine.IsRunning);
-        TestAssert.True(sender.ReleaseAllCount >= 1);
+        TestAssert.Equal(0, sender.ReleaseAllCount);
 
         var events = sender.Events.ToArray();
         TestAssert.True(events.Length >= 2, $"Expected at least one mouse Down/Up pair, got {events.Length}.");
@@ -182,7 +182,8 @@ public class MouseSpamEngineServiceTests
 
         engine.Stop();
         TestAssert.False(engine.IsRunning);
-        TestAssert.True(sender.ReleaseAllCount >= 1);
+        TestAssert.Equal(0, sender.ReleaseAllCount);
+        TestAssert.Equal(1, sender.Events.Count(e => e.Action == "Up" && e.Button == MouseButtonKind.Left));
     }
 
     public async Task HoldMode_FocusGating_ReleasesOnFocusLossAndReHoldsOnFocusRegain()
@@ -207,12 +208,13 @@ public class MouseSpamEngineServiceTests
         engine.Start(config);
         await Task.Delay(90);
         TestAssert.Equal(1, sender.Events.Count(e => e.Action == "Down" && e.Button == MouseButtonKind.Right));
-        var releaseBeforeLoss = sender.ReleaseAllCount;
+        var upBeforeLoss = sender.Events.Count(e => e.Action == "Up" && e.Button == MouseButtonKind.Right);
 
         focus.Focused = false;
         await Task.Delay(100);
         TestAssert.True(engine.IsPausedForFocus);
-        TestAssert.True(sender.ReleaseAllCount > releaseBeforeLoss, "Expected held mouse button to be released on focus loss.");
+        TestAssert.Equal(0, sender.ReleaseAllCount);
+        TestAssert.True(sender.Events.Count(e => e.Action == "Up" && e.Button == MouseButtonKind.Right) > upBeforeLoss, "Expected held mouse button to be released on focus loss.");
 
         focus.Focused = true;
         await Task.Delay(110);
@@ -220,5 +222,6 @@ public class MouseSpamEngineServiceTests
 
         TestAssert.False(engine.IsPausedForFocus);
         TestAssert.Equal(2, sender.Events.Count(e => e.Action == "Down" && e.Button == MouseButtonKind.Right));
+        TestAssert.Equal(2, sender.Events.Count(e => e.Action == "Up" && e.Button == MouseButtonKind.Right));
     }
 }

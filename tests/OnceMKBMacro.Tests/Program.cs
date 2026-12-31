@@ -120,7 +120,17 @@ var tests = new (string Name, Func<Task> Run)[]
     ("MacroStepEditor.AdvancedMouseStepsRoundTrip", () => { new MacroStepEditorServiceTests().AdvancedMouseSteps_ExtractAndRebuildDoubleClickDragMovePathAndScroll(); return Task.CompletedTask; }),
     ("SettingsStoreService.RoundTripsAdvancedMouseActionsSpeedAndHotkeys", () => { new SettingsStoreServiceTests().SaveAndLoad_RoundTripsAdvancedMouseActionsSpeedAndRecordingHotkeys(); return Task.CompletedTask; }),
     ("PresetShare.PreservesAdvancedMouseMacroActionsAndSpeed", () => { new PresetShareServiceTests().ExportAndImport_PreservesAdvancedMouseMacroActionsAndSpeed(); return Task.CompletedTask; }),
-    ("MainViewModel.RecordingHotkeysPauseResumeAndSpeed", () => { new MainViewModelTests().RecordingHotkeysPauseResumeAndPlaybackSpeed_WorkAndPersist(); return Task.CompletedTask; })
+    ("MainViewModel.RecordingHotkeysPauseResumeAndSpeed", () => { new MainViewModelTests().RecordingHotkeysPauseResumeAndPlaybackSpeed_WorkAndPersist(); return Task.CompletedTask; }),
+
+    ("PresetOverlap.NonOverlappingTwoMouseAndOneKeyboard", () => { new PresetOverlapTests().NonOverlappingTwoMouseAndOneKeyboard_ReturnsNoConflict(); return Task.CompletedTask; }),
+    ("PresetOverlap.OverlappingMousePresets", () => { new PresetOverlapTests().OverlappingMousePresets_DetectsLeftClickConflict(); return Task.CompletedTask; }),
+    ("PresetOverlap.OverlappingKeyboardPresets", () => { new PresetOverlapTests().OverlappingKeyboardPresets_DetectsSpaceConflict(); return Task.CompletedTask; }),
+    ("PresetOverlap.MacroOverlappingKeyboardAndMouse", () => { new PresetOverlapTests().MacroOverlappingKeyboardAndMouse_ReportsAllExistingPresetsAndInputs(); return Task.CompletedTask; }),
+    ("PresetOverlap.MacroScrollOverlap", () => { new PresetOverlapTests().MacroScrollOverlap_DetectsVerticalScrollConflict(); return Task.CompletedTask; }),
+    ("PresetOverlap.ScopedReleaseLeavesOthersHeld", () => new PresetOverlapTests().ScopedRelease_StoppingOneConcurrentEngineLeavesOthersHeld()),
+    ("MainViewModel.MultiActiveSameHotkeyRunsAllThree", () => { new MainViewModelTests().MultiActiveSameHotkey_RunsTwoMouseAndOneKeyboardSimultaneouslyAndTogglesOffTogether(); return Task.CompletedTask; }),
+    ("MainViewModel.MultiActiveOverlapResolutionChoices", () => { new MainViewModelTests().MultiActiveOverlap_BlocksSelectionAndAppliesKeepExistingKeepIncomingKeepNoneAndCancel(); return Task.CompletedTask; }),
+    ("MainViewModel.RuntimeOverlapOnHotkeyAndMacroEdit", () => { new MainViewModelTests().RuntimeOverlapOnHotkeyAndMacroEdit_BlocksExecutionAndResolvesCleanly(); return Task.CompletedTask; })
 };
 
 var passed = 0;

@@ -67,9 +67,14 @@ public partial class MainWindow : Window
             appDetection,
             _iconService,
             _profileManager,
-            _presetShareService);
+            _presetShareService,
+            spamEngineFactory: () => new SpamEngineService(_inputSender, windowFocus),
+            mouseSpamEngineFactory: () => new MouseSpamEngineService(_inputSender, windowFocus),
+            macroPlaybackFactory: () => new MacroPlaybackService(_inputSender, windowFocus),
+            inputSender: _inputSender);
 
         DataContext = _viewModel;
+        _viewModel.ResolvePresetOverlapRequested = OnResolvePresetOverlapRequested;
 
         _viewModel.OpenCreateProfileRequested += () => OpenProfileEditor(editExisting: false, startOnLinkTab: false);
         _viewModel.OpenLinkExistingProfileRequested += () => OpenProfileEditor(editExisting: false, startOnLinkTab: true);
@@ -322,6 +327,24 @@ public partial class MainWindow : Window
         }
     }
 
+    private PresetOverlapChoice? OnResolvePresetOverlapRequested(PresetOverlapConflict conflict)
+    {
+        var window = new PresetOverlapDialogWindow(conflict);
+        if (IsVisible && WindowState != WindowState.Minimized)
+        {
+            window.Owner = this;
+            window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        }
+        else
+        {
+            window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            window.Topmost = true;
+            window.ShowInTaskbar = true;
+        }
+
+        return window.ShowDialog() == true ? window.SelectedChoice : null;
+    }
+
     private void OnEditSavedMacroRequested(MacroDefinition macro)
     {
         var vm = new EditMacroViewModel(macro.Name, macro.Events, _keyboardHook);
@@ -493,6 +516,7 @@ public partial class MainWindow : Window
         _viewModel.RecordingOverlayStateChanged -= OnRecordingOverlayStateChanged;
         _viewModel.EditSavedMacroRequested -= OnEditSavedMacroRequested;
         _viewModel.EditDraftMacroRequested -= OnEditDraftMacroRequested;
+        _viewModel.ResolvePresetOverlapRequested = null;
         _trayService.Dispose();
         _viewModel.Dispose();
         _inputSender.ReleaseAllHeldKeys();

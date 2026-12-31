@@ -64,7 +64,7 @@ public class MacroPlaybackServiceTests
         TestAssert.Equal("KeyUp:F", events[1]);
         TestAssert.Equal("KeyDown:G", events[2]);
         TestAssert.Equal("KeyUp:G", events[3]);
-        TestAssert.True(sender.ReleaseAllCount >= 1);
+        TestAssert.Equal(0, sender.ReleaseAllCount);
     }
 
     public async Task PlaybackRepeatCount_PlaysExactNumberOfIterations()
@@ -97,7 +97,7 @@ public class MacroPlaybackServiceTests
 
         TestAssert.False(playback.IsPlaying);
         TestAssert.True(sender.Events.Count >= 8, $"Expected multiple loop passes, got {sender.Events.Count} events.");
-        TestAssert.True(sender.ReleaseAllCount >= 1);
+        TestAssert.Equal(0, sender.ReleaseAllCount);
     }
 
     public async Task PlaybackFocusGating_PausesUntilTargetWindowFocused()

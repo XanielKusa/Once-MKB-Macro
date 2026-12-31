@@ -15,6 +15,9 @@ public sealed class MacroPlaybackService : IMacroPlaybackService
     private readonly IInputSenderService _inputSender;
     private readonly IWindowFocusService _windowFocus;
     private readonly object _lifecycleLock = new();
+    private readonly object _heldLock = new();
+    private readonly Dictionary<(ushort ScanCode, bool IsExtended), KeyBinding> _ownedHeldKeys = new();
+    private readonly HashSet<MouseButtonKind> _ownedHeldMouseButtons = new();
 
     private CancellationTokenSource? _cts;
     private Task? _workerTask;
@@ -164,7 +167,12 @@ public sealed class MacroPlaybackService : IMacroPlaybackService
         }
 
         ctsToDispose?.Dispose();
-        _inputSender.ReleaseAllHeldKeys();
+        ReleaseOwnedInputs();
+
+        if (isEmergency)
+        {
+            _inputSender.ReleaseAllHeldKeys();
+        }
 
         if (wasPlaying || isEmergency)
         {
@@ -257,7 +265,7 @@ public sealed class MacroPlaybackService : IMacroPlaybackService
                                     _inputSender.MoveCursor(tx, ty);
                                 }
                                 downPositions[ev.MouseButton.Value] = (tx, ty);
-                                _inputSender.SendMouseDown(ev.MouseButton.Value);
+                                PressOwnedMouse(ev.MouseButton.Value);
                                 break;
 
                             case MacroKeyAction.Up when ev.MouseButton.HasValue:
@@ -269,7 +277,7 @@ public sealed class MacroPlaybackService : IMacroPlaybackService
                                 {
                                     _inputSender.MoveCursor(tx, ty);
                                 }
-                                _inputSender.SendMouseUp(ev.MouseButton.Value);
+                                ReleaseOwnedMouse(ev.MouseButton.Value);
                                 break;
                         }
                     }
@@ -277,17 +285,17 @@ public sealed class MacroPlaybackService : IMacroPlaybackService
                     {
                         if (ev.Action == MacroKeyAction.Down)
                         {
-                            _inputSender.SendKeyDown(ev.Key);
+                            PressOwnedKey(ev.Key);
                         }
                         else
                         {
-                            _inputSender.SendKeyUp(ev.Key);
+                            ReleaseOwnedKey(ev.Key);
                         }
                     }
                 }
 
                 // Release any unclosed keys at the end of each iteration.
-                _inputSender.ReleaseAllHeldKeys();
+                ReleaseOwnedInputs();
 
                 if (token.IsCancellationRequested)
                 {
@@ -313,7 +321,7 @@ public sealed class MacroPlaybackService : IMacroPlaybackService
         }
         finally
         {
-            _inputSender.ReleaseAllHeldKeys();
+            ReleaseOwnedInputs();
 
             if (timerPeriodActive)
             {
@@ -361,7 +369,7 @@ public sealed class MacroPlaybackService : IMacroPlaybackService
                !_windowFocus.IsTargetWindowFocused(config.TargetWindow))
         {
             SetPausedForFocus(true);
-            _inputSender.ReleaseAllHeldKeys();
+            ReleaseOwnedInputs();
             token.WaitHandle.WaitOne(40);
         }
 
@@ -372,6 +380,70 @@ public sealed class MacroPlaybackService : IMacroPlaybackService
 
         SetPausedForFocus(false);
         return true;
+    }
+
+    private void PressOwnedKey(KeyBinding key)
+    {
+        lock (_heldLock)
+        {
+            _ownedHeldKeys[(key.ScanCode, key.IsExtended)] = key;
+        }
+
+        _inputSender.SendKeyDown(key);
+    }
+
+    private void ReleaseOwnedKey(KeyBinding key)
+    {
+        lock (_heldLock)
+        {
+            _ownedHeldKeys.Remove((key.ScanCode, key.IsExtended));
+        }
+
+        _inputSender.SendKeyUp(key);
+    }
+
+    private void PressOwnedMouse(MouseButtonKind button)
+    {
+        lock (_heldLock)
+        {
+            _ownedHeldMouseButtons.Add(button);
+        }
+
+        _inputSender.SendMouseDown(button);
+    }
+
+    private void ReleaseOwnedMouse(MouseButtonKind button)
+    {
+        lock (_heldLock)
+        {
+            _ownedHeldMouseButtons.Remove(button);
+        }
+
+        _inputSender.SendMouseUp(button);
+    }
+
+    private void ReleaseOwnedInputs()
+    {
+        List<KeyBinding> keySnapshot;
+        List<MouseButtonKind> mouseSnapshot;
+
+        lock (_heldLock)
+        {
+            keySnapshot = _ownedHeldKeys.Count > 0 ? new List<KeyBinding>(_ownedHeldKeys.Values) : new List<KeyBinding>();
+            mouseSnapshot = _ownedHeldMouseButtons.Count > 0 ? new List<MouseButtonKind>(_ownedHeldMouseButtons) : new List<MouseButtonKind>();
+            _ownedHeldKeys.Clear();
+            _ownedHeldMouseButtons.Clear();
+        }
+
+        foreach (var key in keySnapshot)
+        {
+            _inputSender.SendKeyUp(key);
+        }
+
+        foreach (var button in mouseSnapshot)
+        {
+            _inputSender.SendMouseUp(button);
+        }
     }
 
     private void SetIteration(int iteration, int? total)

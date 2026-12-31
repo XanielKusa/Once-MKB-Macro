@@ -506,6 +506,7 @@ public class MainViewModelTests
         try
         {
             var keyF = new KeyBinding(0x46, 0x21, false, "F");
+            var keyG = new KeyBinding(0x47, 0x22, false, "G");
             var keyF7 = new KeyBinding(0x76, 0x41, false, "F7");
             var keyF9 = new KeyBinding(0x78, 0x43, false, "F9");
             var macro = new MacroDefinition
@@ -514,8 +515,8 @@ public class MainViewModelTests
                 Name = "Multi Macro",
                 Events = new List<MacroEvent>
                 {
-                    new(keyF, MacroKeyAction.Down, 0),
-                    new(keyF, MacroKeyAction.Up, 40)
+                    new(keyG, MacroKeyAction.Down, 0),
+                    new(keyG, MacroKeyAction.Up, 40)
                 }
             };
 
@@ -765,6 +766,292 @@ public class MainViewModelTests
             TestAssert.Equal(2.0, reloaded.General!.Macro.LastMacroPlaybackSpeed);
             TestAssert.Equal(MouseRecordMode.ExactPath, reloaded.General.Macro.MouseRecordMode);
             TestAssert.Equal(MacroCoordinateMode.WindowRelative, reloaded.General.Macro.MacroCoordinateMode);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    public void MultiActiveSameHotkey_RunsTwoMouseAndOneKeyboardSimultaneouslyAndTogglesOffTogether()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"OnceMKBMacro_SameF6_{Guid.NewGuid():N}");
+        var settingsPath = Path.Combine(tempDir, "settings.json");
+        var iconDir = Path.Combine(tempDir, "icons");
+
+        try
+        {
+            var keySpace = new KeyBinding(0x20, 0x39, false, "Space");
+
+            var store = new SettingsStoreService(settingsPath);
+            var settings = AppSettings.CreateDefault();
+            var general = PresetConfiguration.CreateDefault();
+            general.Favourites.Add(FavouritePresetHelper.CreateMousePresetFavourite(
+                "OH - LMB", MouseButtonKind.Left, MouseClickType.Single, false, 0, 0, 0, 0, 50, true, 10, false, null));
+            general.Favourites.Add(FavouritePresetHelper.CreateMousePresetFavourite(
+                "OH - Hold RMB", MouseButtonKind.Right, MouseClickType.Hold, false, 0, 0, 0, 0, 100, false, 0, false, null));
+            general.Favourites.Add(FavouritePresetHelper.CreateSpamPresetFavourite(
+                "OH - Jump", keySpace, 0, 0, 100, true, 15, false, null));
+            settings.ApplyGeneralConfiguration(general);
+            store.Save(settings);
+
+            var kbInstances = new List<DummySpamEngine>();
+            var mouseInstances = new List<DummyMouseSpamEngine>();
+
+            DummySpamEngine MakeKb()
+            {
+                var e = new DummySpamEngine();
+                kbInstances.Add(e);
+                return e;
+            }
+
+            DummyMouseSpamEngine MakeMouse()
+            {
+                var e = new DummyMouseSpamEngine();
+                mouseInstances.Add(e);
+                return e;
+            }
+
+            var hook = new DummyKeyboardHook();
+
+            using var vm = new MainViewModel(
+                Dispatcher.CurrentDispatcher,
+                MakeKb(),
+                MakeMouse(),
+                new DummyMacroRecorder(),
+                new DummyMacroPlayback(),
+                hook,
+                new DummyMouseHook(),
+                new DummyWindowFocus(),
+                new DummySoundFeedback(),
+                store,
+                new FakeAppDetection(),
+                new IconService(iconDir),
+                new ProfileManagerService(),
+                new PresetShareService(),
+                spamEngineFactory: MakeKb,
+                mouseSpamEngineFactory: MakeMouse);
+
+            vm.ToggleMultiSelectCommand.Execute(null);
+            foreach (var fav in vm.Favourites)
+            {
+                if (!fav.IsSelected)
+                {
+                    vm.LoadFavouriteCommand.Execute(fav);
+                }
+            }
+
+            TestAssert.Equal(3, vm.ActiveFavouritesCount);
+            TestAssert.Equal("Start All (3)", vm.ToggleButtonText);
+
+            // Press F6 once -> all 3 start simultaneously using distinct engine instances.
+            hook.SimulateTrigger();
+
+            TestAssert.True(vm.IsRunning);
+            TestAssert.Equal(2, mouseInstances.Count);
+            TestAssert.Equal(1, kbInstances.Count);
+            TestAssert.True(mouseInstances.All(e => e.IsRunning));
+            TestAssert.True(kbInstances.All(e => e.IsRunning));
+            TestAssert.True(vm.Favourites.All(f => f.IsRunning));
+            TestAssert.Equal("3 active presets", vm.ActivityCounterLabel);
+            TestAssert.Equal("Stop All (F6)", vm.ToggleButtonText);
+
+            // Press F6 again -> all 3 stop cleanly together.
+            hook.SimulateTrigger();
+
+            TestAssert.False(vm.IsRunning);
+            TestAssert.True(mouseInstances.All(e => !e.IsRunning));
+            TestAssert.True(kbInstances.All(e => !e.IsRunning));
+            TestAssert.True(vm.Favourites.All(f => !f.IsRunning));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    public void MultiActiveOverlap_BlocksSelectionAndAppliesKeepExistingKeepIncomingKeepNoneAndCancel()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"OnceMKBMacro_OverlapSel_{Guid.NewGuid():N}");
+        var settingsPath = Path.Combine(tempDir, "settings.json");
+        var iconDir = Path.Combine(tempDir, "icons");
+
+        try
+        {
+            var store = new SettingsStoreService(settingsPath);
+            var settings = AppSettings.CreateDefault();
+            var general = PresetConfiguration.CreateDefault();
+            general.Favourites.Add(FavouritePresetHelper.CreateMousePresetFavourite(
+                "LMB Spam", MouseButtonKind.Left, MouseClickType.Single, false, 0, 0, 0, 0, 50, false, 0, false, null));
+            general.Favourites.Add(FavouritePresetHelper.CreateMousePresetFavourite(
+                "LMB Hold", MouseButtonKind.Left, MouseClickType.Hold, false, 0, 0, 0, 0, 100, false, 0, false, null));
+            settings.ApplyGeneralConfiguration(general);
+            store.Save(settings);
+
+            using var vm = new MainViewModel(
+                Dispatcher.CurrentDispatcher,
+                new DummySpamEngine(),
+                new DummyMouseSpamEngine(),
+                new DummyMacroRecorder(),
+                new DummyMacroPlayback(),
+                new DummyKeyboardHook(),
+                new DummyMouseHook(),
+                new DummyWindowFocus(),
+                new DummySoundFeedback(),
+                store,
+                new FakeAppDetection(),
+                new IconService(iconDir),
+                new ProfileManagerService(),
+                new PresetShareService());
+
+            var lmbSpam = vm.Favourites.First(f => f.Name == "LMB Spam");
+            var lmbHold = vm.Favourites.First(f => f.Name == "LMB Hold");
+
+            vm.ToggleMultiSelectCommand.Execute(null);
+            vm.LoadFavouriteCommand.Execute(lmbSpam);
+            TestAssert.True(lmbSpam.IsSelected);
+
+            // 1. Cancel (null) -> blocked, existing remains selected, validation message shown.
+            vm.ResolvePresetOverlapRequested = _ => null;
+            vm.LoadFavouriteCommand.Execute(lmbHold);
+            TestAssert.True(lmbSpam.IsSelected);
+            TestAssert.False(lmbHold.IsSelected);
+            TestAssert.True(vm.HasValidationMessage);
+
+            // 2. KeepExisting -> existing stays, incoming stays unselected.
+            vm.ResolvePresetOverlapRequested = _ => PresetOverlapChoice.KeepExisting;
+            vm.LoadFavouriteCommand.Execute(lmbHold);
+            TestAssert.True(lmbSpam.IsSelected);
+            TestAssert.False(lmbHold.IsSelected);
+            TestAssert.False(vm.HasValidationMessage);
+
+            // 3. KeepIncoming -> existing deselected, incoming selected.
+            vm.ResolvePresetOverlapRequested = _ => PresetOverlapChoice.KeepIncoming;
+            vm.LoadFavouriteCommand.Execute(lmbHold);
+            TestAssert.False(lmbSpam.IsSelected);
+            TestAssert.True(lmbHold.IsSelected);
+
+            // 4. KeepNone -> both deselected.
+            vm.ResolvePresetOverlapRequested = _ => PresetOverlapChoice.KeepNone;
+            vm.LoadFavouriteCommand.Execute(lmbSpam);
+            TestAssert.False(lmbSpam.IsSelected);
+            TestAssert.False(lmbHold.IsSelected);
+            TestAssert.Equal(0, vm.ActiveFavouritesCount);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    public void RuntimeOverlapOnHotkeyAndMacroEdit_BlocksExecutionAndResolvesCleanly()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"OnceMKBMacro_RuntimeOverlap_{Guid.NewGuid():N}");
+        var settingsPath = Path.Combine(tempDir, "settings.json");
+        var iconDir = Path.Combine(tempDir, "icons");
+
+        try
+        {
+            var keyF = new KeyBinding(0x46, 0x21, false, "F");
+            var keySpace = new KeyBinding(0x20, 0x39, false, "Space");
+            var keyF7 = new KeyBinding(0x76, 0x41, false, "F7");
+            var macro = new MacroDefinition
+            {
+                Id = "macro-edit-ov",
+                Name = "Editable",
+                Events = new List<MacroEvent>
+                {
+                    new(keyF, MacroKeyAction.Down, 0),
+                    new(keyF, MacroKeyAction.Up, 40)
+                }
+            };
+
+            var store = new SettingsStoreService(settingsPath);
+            var settings = AppSettings.CreateDefault();
+            var general = PresetConfiguration.CreateDefault();
+            general.Macro.Macros.Add(macro);
+            general.Favourites.Add(FavouritePresetHelper.CreateSpamPresetFavourite(
+                "Jump", keySpace, 0, 0, 100, false, 0, false, null, customTriggerHotkey: keyF7));
+            general.Favourites.Add(FavouritePresetHelper.CreateMacroFavourite(
+                "Editable", macro, MacroPlaybackMode.LoopUntilStopped, 1, customTriggerHotkey: null));
+            settings.ApplyGeneralConfiguration(general);
+            store.Save(settings);
+
+            var hook = new DummyKeyboardHook();
+            var kbEngine = new DummySpamEngine();
+            var macroEngine = new DummyMacroPlayback();
+
+            using var vm = new MainViewModel(
+                Dispatcher.CurrentDispatcher,
+                kbEngine,
+                new DummyMouseSpamEngine(),
+                new DummyMacroRecorder(),
+                macroEngine,
+                hook,
+                new DummyMouseHook(),
+                new DummyWindowFocus(),
+                new DummySoundFeedback(),
+                store,
+                new FakeAppDetection(),
+                new IconService(iconDir),
+                new ProfileManagerService(),
+                new PresetShareService());
+
+            var jumpFav = vm.Favourites.First(f => f.Name == "Jump");
+            var macroFav = vm.Favourites.First(f => f.Name == "Editable");
+
+            vm.ToggleMultiSelectCommand.Execute(null);
+            if (!jumpFav.IsSelected) vm.LoadFavouriteCommand.Execute(jumpFav);
+            if (!macroFav.IsSelected) vm.LoadFavouriteCommand.Execute(macroFav);
+
+            // Start Jump on F7.
+            hook.SimulateCustomHotkey(keyF7);
+            TestAssert.True(kbEngine.IsRunning);
+
+            // Edit macro to now include Space -> conflicts with Jump.
+            PresetOverlapConflict? seenConflict = null;
+            vm.ResolvePresetOverlapRequested = conflict =>
+            {
+                seenConflict = conflict;
+                return PresetOverlapChoice.KeepExisting; // Keep Jump, deselect macro.
+            };
+
+            var liveMacro = vm.SavedMacros[0];
+            vm.CompleteEditSavedMacro(liveMacro, new List<MacroEvent>
+            {
+                new(keySpace, MacroKeyAction.Down, 0),
+                new(keySpace, MacroKeyAction.Up, 40)
+            });
+
+            TestAssert.NotNull(seenConflict);
+            TestAssert.Contains(seenConflict!.OverlappingInputLabels, l => l == "Space");
+            TestAssert.False(macroFav.IsSelected);
+            TestAssert.True(jumpFav.IsSelected);
+
+            // Test runtime hotkey conflict block when both are forced selected.
+            macroFav.IsSelected = true;
+            hook.SimulateCustomHotkey(keyF7); // Start Jump through the VM so it is tracked as running.
+            TestAssert.True(kbEngine.IsRunning);
+            vm.ResolvePresetOverlapRequested = _ => null; // Block completely.
+            hook.SimulateTrigger(); // Try to start macroFav on F6 -> blocked!
+            TestAssert.False(macroEngine.IsPlaying);
+            TestAssert.True(vm.HasValidationMessage);
+
+            // Now resolve with KeepIncoming -> stops overlapping Jump and starts macro!
+            vm.ResolvePresetOverlapRequested = _ => PresetOverlapChoice.KeepIncoming;
+            hook.SimulateTrigger();
+            TestAssert.True(macroEngine.IsPlaying);
+            TestAssert.False(kbEngine.IsRunning);
+            TestAssert.False(jumpFav.IsSelected);
         }
         finally
         {

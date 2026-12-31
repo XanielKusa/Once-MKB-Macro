@@ -13,8 +13,10 @@ public sealed class MouseSpamEngineService : IMouseSpamEngineService
     private readonly IInputSenderService _inputSender;
     private readonly IWindowFocusService _windowFocus;
     private readonly object _lifecycleLock = new();
+    private readonly object _heldLock = new();
 
     private volatile MouseSpamConfig? _activeConfig;
+    private MouseButtonKind? _currentlyHeldButton;
     private CancellationTokenSource? _cts;
     private Task? _workerTask;
     private bool _isRunning;
@@ -127,7 +129,12 @@ public sealed class MouseSpamEngineService : IMouseSpamEngineService
         }
 
         ctsToDispose?.Dispose();
-        _inputSender.ReleaseAllHeldKeys();
+        ReleaseOwnedHeldButton();
+
+        if (isEmergency)
+        {
+            _inputSender.ReleaseAllHeldKeys();
+        }
 
         if (wasRunning || isEmergency)
         {
@@ -162,7 +169,7 @@ public sealed class MouseSpamEngineService : IMouseSpamEngineService
                 if (config.OnlyWhenWindowFocused && !_windowFocus.IsTargetWindowFocused(config.TargetWindow))
                 {
                     SetPausedForFocus(true);
-                    _inputSender.ReleaseAllHeldKeys();
+                    ReleaseOwnedHeldButton();
                     heldButton = null;
                     WaitWithCancellation(40, token);
                     continue;
@@ -176,7 +183,7 @@ public sealed class MouseSpamEngineService : IMouseSpamEngineService
                     {
                         if (heldButton.HasValue)
                         {
-                            _inputSender.ReleaseAllHeldKeys();
+                            ReleaseOwnedHeldButton();
                             heldButton = null;
                         }
 
@@ -185,7 +192,7 @@ public sealed class MouseSpamEngineService : IMouseSpamEngineService
                             _inputSender.MoveCursor(config.FixedX, config.FixedY);
                         }
 
-                        _inputSender.SendMouseDown(config.Button);
+                        PressOwnedButton(config.Button);
                         heldButton = config.Button;
 
                         var updatedHoldCount = Interlocked.Increment(ref _clickCount);
@@ -198,7 +205,7 @@ public sealed class MouseSpamEngineService : IMouseSpamEngineService
 
                 if (heldButton.HasValue)
                 {
-                    _inputSender.ReleaseAllHeldKeys();
+                    ReleaseOwnedHeldButton();
                     heldButton = null;
                 }
 
@@ -220,9 +227,9 @@ public sealed class MouseSpamEngineService : IMouseSpamEngineService
                     var holdMs = Math.Clamp(nextIntervalMs / 8, 5, 12);
                     var gapMs = Math.Clamp(nextIntervalMs / 4, 8, 25);
 
-                    _inputSender.SendMouseDown(config.Button);
+                    PressOwnedButton(config.Button);
                     WaitPrecise(holdMs, token);
-                    _inputSender.SendMouseUp(config.Button);
+                    ReleaseOwnedButton(config.Button);
 
                     if (!token.IsCancellationRequested)
                     {
@@ -231,9 +238,9 @@ public sealed class MouseSpamEngineService : IMouseSpamEngineService
 
                     if (!token.IsCancellationRequested)
                     {
-                        _inputSender.SendMouseDown(config.Button);
+                        PressOwnedButton(config.Button);
                         WaitPrecise(holdMs, token);
-                        _inputSender.SendMouseUp(config.Button);
+                        ReleaseOwnedButton(config.Button);
                     }
                 }
                 else
@@ -241,9 +248,9 @@ public sealed class MouseSpamEngineService : IMouseSpamEngineService
                     var maxHold = Math.Max(5, nextIntervalMs - 5);
                     var holdMs = Math.Clamp(nextIntervalMs / 4, 8, Math.Min(25, maxHold));
 
-                    _inputSender.SendMouseDown(config.Button);
+                    PressOwnedButton(config.Button);
                     WaitPrecise(holdMs, token);
-                    _inputSender.SendMouseUp(config.Button);
+                    ReleaseOwnedButton(config.Button);
                 }
 
                 if (token.IsCancellationRequested)
@@ -268,11 +275,49 @@ public sealed class MouseSpamEngineService : IMouseSpamEngineService
         }
         finally
         {
-            _inputSender.ReleaseAllHeldKeys();
+            ReleaseOwnedHeldButton();
             if (timerPeriodActive)
             {
                 _ = NativeMethods.timeEndPeriod(1);
             }
+        }
+    }
+
+    private void PressOwnedButton(MouseButtonKind button)
+    {
+        lock (_heldLock)
+        {
+            _currentlyHeldButton = button;
+        }
+
+        _inputSender.SendMouseDown(button);
+    }
+
+    private void ReleaseOwnedButton(MouseButtonKind button)
+    {
+        lock (_heldLock)
+        {
+            if (_currentlyHeldButton == button)
+            {
+                _currentlyHeldButton = null;
+            }
+        }
+
+        _inputSender.SendMouseUp(button);
+    }
+
+    private void ReleaseOwnedHeldButton()
+    {
+        MouseButtonKind? buttonToRelease;
+        lock (_heldLock)
+        {
+            buttonToRelease = _currentlyHeldButton;
+            _currentlyHeldButton = null;
+        }
+
+        if (buttonToRelease.HasValue)
+        {
+            _inputSender.SendMouseUp(buttonToRelease.Value);
         }
     }
 

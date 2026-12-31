@@ -46,7 +46,7 @@ public class SpamEngineServiceTests
         engine.Stop();
 
         TestAssert.False(engine.IsRunning);
-        TestAssert.True(sender.ReleaseAllCount >= 1);
+        TestAssert.Equal(0, sender.ReleaseAllCount);
 
         var events = sender.Events.ToArray();
         TestAssert.True(events.Length >= 2, $"Expected at least one Down/Up pair, got {events.Length}.");
@@ -94,7 +94,8 @@ public class SpamEngineServiceTests
 
         engine.Stop();
         TestAssert.False(engine.IsRunning);
-        TestAssert.True(sender.ReleaseAllCount >= 1);
+        TestAssert.Equal(0, sender.ReleaseAllCount);
+        TestAssert.Equal(1, sender.Events.Count(e => e.Action == "Up" && e.Key == KeyF));
     }
 
     public async Task HoldMode_FocusGating_ReleasesOnFocusLossAndReHoldsOnFocusRegain()
@@ -109,12 +110,13 @@ public class SpamEngineServiceTests
         engine.Start(config);
         await Task.Delay(90);
         TestAssert.Equal(1, sender.Events.Count(e => e.Action == "Down" && e.Key == KeyF));
-        var releaseBeforeLoss = sender.ReleaseAllCount;
+        var upBeforeLoss = sender.Events.Count(e => e.Action == "Up" && e.Key == KeyF);
 
         focus.Focused = false;
         await Task.Delay(100);
         TestAssert.True(engine.IsPausedForFocus);
-        TestAssert.True(sender.ReleaseAllCount > releaseBeforeLoss, "Expected held key to be released on focus loss.");
+        TestAssert.Equal(0, sender.ReleaseAllCount);
+        TestAssert.True(sender.Events.Count(e => e.Action == "Up" && e.Key == KeyF) > upBeforeLoss, "Expected held key to be released on focus loss.");
 
         focus.Focused = true;
         await Task.Delay(110);
@@ -122,5 +124,6 @@ public class SpamEngineServiceTests
 
         TestAssert.False(engine.IsPausedForFocus);
         TestAssert.Equal(2, sender.Events.Count(e => e.Action == "Down" && e.Key == KeyF));
+        TestAssert.Equal(2, sender.Events.Count(e => e.Action == "Up" && e.Key == KeyF));
     }
 }

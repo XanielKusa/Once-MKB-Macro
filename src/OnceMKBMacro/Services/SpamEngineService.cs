@@ -13,8 +13,10 @@ public sealed class SpamEngineService : ISpamEngineService
     private readonly IInputSenderService _inputSender;
     private readonly IWindowFocusService _windowFocus;
     private readonly object _lifecycleLock = new();
+    private readonly object _heldLock = new();
 
     private volatile SpamConfig? _activeConfig;
+    private KeyBinding? _currentlyHeldKey;
     private CancellationTokenSource? _cts;
     private Task? _workerTask;
     private bool _isRunning;
@@ -127,7 +129,12 @@ public sealed class SpamEngineService : ISpamEngineService
         }
 
         ctsToDispose?.Dispose();
-        _inputSender.ReleaseAllHeldKeys();
+        ReleaseOwnedHeldKey();
+
+        if (isEmergency)
+        {
+            _inputSender.ReleaseAllHeldKeys();
+        }
 
         if (wasRunning || isEmergency)
         {
@@ -162,7 +169,7 @@ public sealed class SpamEngineService : ISpamEngineService
                 if (config.OnlyWhenWindowFocused && !_windowFocus.IsTargetWindowFocused(config.TargetWindow))
                 {
                     SetPausedForFocus(true);
-                    _inputSender.ReleaseAllHeldKeys();
+                    ReleaseOwnedHeldKey();
                     heldKey = null;
                     WaitWithCancellation(40, token);
                     continue;
@@ -176,11 +183,11 @@ public sealed class SpamEngineService : ISpamEngineService
                     {
                         if (heldKey is not null)
                         {
-                            _inputSender.ReleaseAllHeldKeys();
+                            ReleaseOwnedHeldKey();
                             heldKey = null;
                         }
 
-                        _inputSender.SendKeyDown(config.TargetKey);
+                        PressOwnedKey(config.TargetKey);
                         heldKey = config.TargetKey;
 
                         var updatedHoldCount = Interlocked.Increment(ref _pressCount);
@@ -193,7 +200,7 @@ public sealed class SpamEngineService : ISpamEngineService
 
                 if (heldKey is not null)
                 {
-                    _inputSender.ReleaseAllHeldKeys();
+                    ReleaseOwnedHeldKey();
                     heldKey = null;
                 }
 
@@ -208,9 +215,9 @@ public sealed class SpamEngineService : ISpamEngineService
 
                 var cycleStartTimestamp = Stopwatch.GetTimestamp();
 
-                _inputSender.SendKeyDown(config.TargetKey);
+                PressOwnedKey(config.TargetKey);
                 WaitPrecise(holdMs, token);
-                _inputSender.SendKeyUp(config.TargetKey);
+                ReleaseOwnedKey(config.TargetKey);
 
                 if (token.IsCancellationRequested)
                 {
@@ -234,11 +241,49 @@ public sealed class SpamEngineService : ISpamEngineService
         }
         finally
         {
-            _inputSender.ReleaseAllHeldKeys();
+            ReleaseOwnedHeldKey();
             if (timerPeriodActive)
             {
                 _ = NativeMethods.timeEndPeriod(1);
             }
+        }
+    }
+
+    private void PressOwnedKey(KeyBinding key)
+    {
+        lock (_heldLock)
+        {
+            _currentlyHeldKey = key;
+        }
+
+        _inputSender.SendKeyDown(key);
+    }
+
+    private void ReleaseOwnedKey(KeyBinding key)
+    {
+        lock (_heldLock)
+        {
+            if (_currentlyHeldKey is not null && _currentlyHeldKey.MatchesPhysicalKey(key))
+            {
+                _currentlyHeldKey = null;
+            }
+        }
+
+        _inputSender.SendKeyUp(key);
+    }
+
+    private void ReleaseOwnedHeldKey()
+    {
+        KeyBinding? keyToRelease;
+        lock (_heldLock)
+        {
+            keyToRelease = _currentlyHeldKey;
+            _currentlyHeldKey = null;
+        }
+
+        if (keyToRelease is not null)
+        {
+            _inputSender.SendKeyUp(keyToRelease);
         }
     }
 

@@ -23,12 +23,12 @@ public sealed class InputSenderService : IInputSenderService
     {
         ArgumentNullException.ThrowIfNull(key);
 
-        SendScanCodeEvent(key, isKeyUp: false);
-
         lock (_sync)
         {
             _heldKeys[(key.ScanCode, key.IsExtended)] = key;
         }
+
+        SendScanCodeEvent(key, isKeyUp: false);
     }
 
     public void SendKeyUp(KeyBinding key)
@@ -45,12 +45,12 @@ public sealed class InputSenderService : IInputSenderService
 
     public void SendMouseDown(MouseButtonKind button)
     {
-        SendMouseButtonEvent(button, isButtonUp: false);
-
         lock (_sync)
         {
             _heldMouseButtons.Add(button);
         }
+
+        SendMouseButtonEvent(button, isButtonUp: false);
     }
 
     public void SendMouseUp(MouseButtonKind button)

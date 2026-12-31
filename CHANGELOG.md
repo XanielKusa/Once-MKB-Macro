@@ -2,6 +2,22 @@
 
 All notable changes to **Once MKB Macro** are documented here and synced with [GitHub Releases](https://github.com/XanielKusa/Once-MKB-Macro/releases) for the in-app Changelog viewer.
 
+## v0.4.1 — 2027-01-01
+
+### Added
+- **Simultaneous Multi-Preset Execution (Same-Category & Cross-Category):** Upgraded **Multi-Active** mode from one engine per category to a dynamic per-preset engine pool, allowing multiple Keyboard, Mouse, and Macro presets to run at the same time as long as their keys/buttons do not overlap (for example, spamming `Left Click`, holding `Right Click`, and spamming `Space` simultaneously on the same `F6` hotkey).
+- **Blocking Input Overlap Detection & Resolution Dialog:** Added `PresetOverlapDetector` and a theme-aware modal **Overlapping Key / Button Detected** dialog (`PresetOverlapDialogWindow`) that inspects physical keyboard keys, mouse buttons, and macro scroll axes across Multi-Active selection, hotkey triggers, the UI Start button, and live macro edits. Whenever two presets share a key or button, execution/selection is blocked until you explicitly choose **Keep Existing**, **Keep New**, or **Keep None**.
+- **Standalone Windows Executable Release Asset:** Added a self-contained single-file `Once-MKB-Macro-v0.4.1-win-x64.exe` download directly on GitHub Releases so users can run the app immediately without compiling from source or installing the .NET runtime.
+- **Expanded Automated Test Suite:** Grew from 99 to 108 passing zero-dependency tests covering non-overlapping simultaneous presets (`LMB + Hold RMB + Space` on a shared hotkey), keyboard/mouse/macro/scroll overlap detection, scoped cross-engine key/button release, all overlap resolution choices, and runtime hotkey/macro-edit conflict blocking.
+
+### Changed
+- **Shared-Hotkey Group Toggle & Multi-Preset Status:** Pressing a shared trigger key (such as `F6`) with multiple active presets now toggles the entire matching group cleanly (stopping all running presets in the group if any are active, or validating overlaps and starting all of them together). Updated the Start/Stop button (`Start All (N)` / `Stop All`), activity counter (`N active presets`), and status bar summary to list concurrent running presets.
+- **Isolated Live Editor Updates:** Guarded live editor config updates so inspecting or switching presets in Multi-Active mode cannot overwrite another currently running preset's interval or button configuration.
+
+### Fixed
+- **Single-Engine Contention & Stuck Toggle on Same-Category Multi-Active Presets:** Fixed an issue where selecting two presets of the same category (such as two Mouse presets) on the same trigger key silently ignored the second preset and overwrote the running preset ID, causing only one to run and preventing clean toggle-off on the next keypress.
+- **Cross-Engine Held Input Release:** Scoped normal stop, window-focus pause, and macro loop cleanup in `SpamEngineService`, `MouseSpamEngineService`, and `MacroPlaybackService` to release only the specific keys/mouse buttons owned by that engine instance—preventing one stopping or looping preset from releasing another preset's held key or mouse button—while preserving global `ReleaseAllHeldKeys()` for **Emergency Stop** (`F8`), **Stop All**, and app exit.
+
 ## v0.4.0 — 2026-12-30
 
 ### Added
